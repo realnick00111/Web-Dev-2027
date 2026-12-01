@@ -214,8 +214,8 @@ export default function Game({ level }: { level: Level }) {
             <h2 className="mb-1 font-semibold">What the AI sees</h2>
             <pre className="whitespace-pre-wrap rounded bg-slate-900 p-2 font-mono text-xs text-green-300">
               {isQ
-                ? ['reward = 0', ...(rules as RewardRule[]).map((r) => `if ${EVENT_LABELS[r.event]}: reward += ${r.value}`)].join('\n')
-                : ['fitness = 0', ...(rules as FitnessRule[]).map((r) => `fitness += ${MEASURE_LABELS[r.measure]} × ${r.weight}`)].join('\n')}
+                ? ['reward = 0', ...(rules as RewardRule[]).map((r) => `if ${EVENT_LABELS[r.event]}: reward ${r.value < 0 ? `-= ${-r.value}` : `+= ${r.value}`}`)].join('\n')
+                : ['fitness = 0', ...(rules as FitnessRule[]).map((r) => `fitness ${r.weight < 0 ? '-=' : '+='} ${MEASURE_LABELS[r.measure]} × ${Math.abs(r.weight)}`)].join('\n')}
             </pre>
           </div>
         </aside>

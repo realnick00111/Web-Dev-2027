@@ -72,7 +72,11 @@ export const LESSONS: Record<number, Lesson> = {
       'After every step it nudges that score: Q[s][a] += α × (reward + γ × best Q of the next tile − Q[s][a]). α is how fast it learns, γ is how much it cares about the future.',
       'Early on it explores (random buttons). Each generation it explores a bit less (ε goes down) and trusts its table more.',
     ],
-    tips: ['Small rewards that point the way ("closer" +1) help a lot.', 'Clearing = one test run with no randomness reaches the flag.'],
+    tips: [
+      'Small rewards that point the way ("closer" +1) help a lot.',
+      'Careful: if stepping closer earns points but stepping away costs nothing, they can learn to pace back and forth to farm points. Add "moves away" −1 to stop that.',
+      'Clearing = one test run with no randomness reaches the flag.',
+    ],
   },
   2: {
     title: 'Level 2: Mind the Gap',
@@ -86,7 +90,11 @@ export const LESSONS: Record<number, Lesson> = {
       'A run that ends early is called a terminal state. There is no "future reward" after it, so the update uses just the reward: Q[s][a] += α × (reward − Q[s][a]).',
       'If ε decays too fast, the AI stops exploring before it finds the jump. Too slow, and it wastes generations acting randomly. That trade-off is called exploration vs. exploitation.',
     ],
-    tips: ['Only +100 at the flag is very hard here. Watch the chart to see why.', 'Try ε decay closer to 0.95 if they give up exploring too soon.'],
+    tips: [
+      'Only +100 at the flag is very hard here. Watch the chart to see why.',
+      'Stuck pacing in front of a pit? That\'s reward hacking: back-and-forth still earns "closer" points. Make "moves away" cost as much as "closer" pays.',
+      'Try ε decay closer to 0.95 if they give up exploring too soon.',
+    ],
   },
   3: {
     title: 'Level 3: Survival of the Fittest',
