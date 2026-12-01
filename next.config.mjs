@@ -8,5 +8,6 @@ const nextConfig = {
   basePath,
   trailingSlash: true, // /play/1/ → out/play/1/index.html, which GitHub Pages serves directly
   images: { unoptimized: true },
+  env: { NEXT_PUBLIC_BASE_PATH: basePath }, // client code needs it for files in /public (Blockly media)
 };
 export default nextConfig;

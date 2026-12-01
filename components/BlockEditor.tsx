@@ -46,6 +46,9 @@ export default function BlockEditor({ levelId, method, setup, onChange, resetKey
       // The panel is narrow, so the toolbox is a scrolling strip along the top instead of covering the workspace.
       horizontalLayout: true,
       toolboxPosition: 'start',
+      // Icons and sounds are served from /public (copied from node_modules/blockly/media),
+      // not Blockly's demo host, which browsers block.
+      media: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/blockly-media/`,
       trashcan: true,
       scrollbars: true,
       move: { scrollbars: true, drag: true, wheel: true },
