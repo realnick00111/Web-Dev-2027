@@ -4,77 +4,74 @@ import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly/core';
 import 'blockly/blocks';
 import * as En from 'blockly/msg/en';
-import { fitnessBlockDef } from '@/lib/blocks/fitnessBlocks';
-import { rewardBlockDef } from '@/lib/blocks/rewardBlocks';
-import { toFitnessRules, toRewardRules } from '@/lib/blocks/toRules';
+import { rewardBlockDefs, rewardToolbox, toProgram, type BlockLike } from '@/lib/blocks/rewardBlocks';
 import { clearBlocks, loadBlocks, saveBlocks } from '@/lib/progress';
-import type { FitnessRule, RewardRule } from '@/lib/sim/types';
+import type { RewardProgram } from '@/lib/sim/program';
 import type { LevelSetup } from '@/content/lessons';
 
 Blockly.setLocale(En as unknown as { [key: string]: string });
 
+// Warm, flat workspace that matches the rest of the site.
+const theme = Blockly.Theme.defineTheme('jumpers', {
+  name: 'jumpers',
+  base: Blockly.Themes.Classic,
+  componentStyles: {
+    workspaceBackgroundColour: '#fffdf9',
+    toolboxBackgroundColour: '#f6f1e7',
+    toolboxForegroundColour: '#1e2933',
+    flyoutBackgroundColour: '#efe8da',
+    flyoutOpacity: 0.97,
+    scrollbarColour: '#cfc5b2',
+  },
+  // A real font name: Blockly measures text on a canvas, which can't read CSS variables.
+  fontStyle: { family: 'system-ui, "Segoe UI", sans-serif', weight: '600', size: 12 },
+});
+
+const OUR_BLOCKS = ['reward_change', 'reward_set', 'sense_check', 'sense_read', 'sense_move', 'sense_ahead'];
+
 interface Props {
   levelId: number;
-  method: 'q' | 'ga';
   setup: LevelSetup;
-  onChange: (rules: RewardRule[] | FitnessRule[]) => void;
+  onChange: (program: RewardProgram) => void;
   /** Bumped by the parent to reset the workspace to the level's starting blocks. */
   resetKey: number;
 }
 
-export default function BlockEditor({ levelId, method, setup, onChange, resetKey }: Props) {
+export default function BlockEditor({ levelId, setup, onChange, resetKey }: Props) {
   const divRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   useEffect(() => {
     if (!divRef.current) return;
-    const type = method === 'q' ? 'reward_rule' : 'fitness_rule';
-    const fieldA = method === 'q' ? 'EVENT' : 'MEASURE';
-    const fieldN = method === 'q' ? 'VALUE' : 'WEIGHT';
 
-    // Each level has its own dropdown options, so (re)define the block for this level.
-    const def = method === 'q' ? rewardBlockDef(setup.events ?? []) : fitnessBlockDef(setup.measures ?? []);
-    delete (Blockly.Blocks as Record<string, unknown>)[type];
-    Blockly.common.defineBlocksWithJsonArray([def]);
+    // Each level has its own sensor options, so (re)define our blocks for this level.
+    for (const t of OUR_BLOCKS) delete (Blockly.Blocks as Record<string, unknown>)[t];
+    Blockly.common.defineBlocksWithJsonArray(rewardBlockDefs(setup.sensors));
 
     const ws = Blockly.inject(divRef.current, {
-      toolbox: {
-        kind: 'flyoutToolbox',
-        contents: setup.toolbox.map((b) => ({ kind: 'block', type, fields: { [fieldA]: b.a, [fieldN]: b.n } })),
-      },
-      // The panel is narrow, so the toolbox is a scrolling strip along the top instead of covering the workspace.
-      horizontalLayout: true,
-      toolboxPosition: 'start',
+      toolbox: rewardToolbox(setup.sensors),
+      theme,
       // Icons and sounds are served from /public (copied from node_modules/blockly/media),
       // not Blockly's demo host, which browsers block.
       media: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/blockly-media/`,
       trashcan: true,
       scrollbars: true,
       move: { scrollbars: true, drag: true, wheel: true },
-      zoom: { controls: true, startScale: 0.9 },
+      zoom: { controls: true, startScale: 0.85 },
       renderer: 'zelos',
+      grid: { spacing: 24, length: 2, colour: '#e7dfd0', snap: true },
     });
-
-    const starting = {
-      blocks: {
-        languageVersion: 0,
-        blocks: setup.starting.map((b, i) => ({ type, x: 10, y: 10 + i * 60, fields: { [fieldA]: b.a, [fieldN]: b.n } })),
-      },
-    };
 
     const saved = resetKey === 0 ? loadBlocks(levelId) : null;
     if (resetKey !== 0) clearBlocks(levelId);
     try {
-      Blockly.serialization.workspaces.load((saved ?? starting) as object, ws);
+      Blockly.serialization.workspaces.load((saved ?? setup.starting) as object, ws);
     } catch {
-      Blockly.serialization.workspaces.load(starting, ws);
+      Blockly.serialization.workspaces.load(setup.starting, ws);
     }
 
-    const emit = () => {
-      const blocks = ws.getAllBlocks(false);
-      onChangeRef.current(method === 'q' ? toRewardRules(blocks) : toFitnessRules(blocks));
-    };
+    const emit = () => onChangeRef.current(toProgram(ws.getTopBlocks(true) as unknown as BlockLike[]));
     emit();
 
     ws.addChangeListener((e: Blockly.Events.Abstract) => {
@@ -90,7 +87,7 @@ export default function BlockEditor({ levelId, method, setup, onChange, resetKey
       ro.disconnect();
       ws.dispose();
     };
-  }, [levelId, method, setup, resetKey]);
+  }, [levelId, setup, resetKey]);
 
   return <div ref={divRef} className="h-full w-full" />;
 }

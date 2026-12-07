@@ -12,3 +12,4 @@ export function createTrainer(level: Level, config: TrainerConfig): Trainer {
 }
 
 export * from './types';
+export * from './program';

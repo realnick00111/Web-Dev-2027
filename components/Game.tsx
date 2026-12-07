@@ -9,11 +9,10 @@ import LessonCard from './LessonCard';
 import QHeatmap from './QHeatmap';
 import RewardChart, { type ChartPoint } from './RewardChart';
 import { LESSONS, SETUPS } from '@/content/lessons';
-import { EVENT_LABELS } from '@/lib/blocks/rewardBlocks';
-import { MEASURE_LABELS } from '@/lib/blocks/fitnessBlocks';
 import { getBest, saveClear, starsFor } from '@/lib/progress';
+import { programText, type RewardProgram } from '@/lib/sim/program';
 import { createTrainer, DEFAULT_GA, DEFAULT_Q } from '@/lib/sim/trainer';
-import type { FitnessRule, GenerationResult, Level, RewardRule, Trainer, TrainerConfig } from '@/lib/sim/types';
+import type { GenerationResult, Level, Trainer, TrainerConfig } from '@/lib/sim/types';
 import { LEVELS } from '@/levels';
 
 const BlockEditor = dynamic(() => import('./BlockEditor'), {
@@ -26,10 +25,9 @@ const FAST_FORWARD = 10;
 export default function Game({ level }: { level: Level }) {
   const setup = SETUPS[level.id];
   const lesson = LESSONS[level.id];
-  const isQ = level.method === 'q';
   const nextLevel = LEVELS.find((l) => l.id === level.id + 1);
 
-  const [rules, setRules] = useState<RewardRule[] | FitnessRule[]>([]);
+  const [program, setProgram] = useState<RewardProgram>([]);
   const [sliders, setSliders] = useState<SliderValues>({
     alpha: DEFAULT_Q.alpha,
     epsDecay: DEFAULT_Q.epsDecay,
@@ -53,10 +51,8 @@ export default function Game({ level }: { level: Level }) {
   useEffect(() => setBest(getBest(level.id)), [level.id]);
 
   const config: TrainerConfig = useMemo(
-    () => isQ
-      ? { method: 'q', rules: rules as RewardRule[], alpha: sliders.alpha, gamma: DEFAULT_Q.gamma, epsDecay: sliders.epsDecay }
-      : { method: 'ga', rules: rules as FitnessRule[], mutationRate: sliders.mutationRate, population: sliders.population },
-    [isQ, rules, sliders],
+    () => ({ method: 'q', program, alpha: sliders.alpha, gamma: DEFAULT_Q.gamma, epsDecay: sliders.epsDecay }),
+    [program, sliders],
   );
 
   // Blocks and sliders can change between generations without losing what was learned.
@@ -121,7 +117,7 @@ export default function Game({ level }: { level: Level }) {
   const onSlider = (k: keyof SliderValues, v: number) => setSliders((s) => ({ ...s, [k]: v }));
 
   const stars = starsFor(level, clearedAt);
-  const noRules = rules.length === 0;
+  const noRules = program.length === 0;
 
   const plural = (n: number) => `${n} generation${n === 1 ? '' : 's'}`;
 
@@ -130,7 +126,7 @@ export default function Game({ level }: { level: Level }) {
       <div className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
         <h1 className="font-pixel text-3xl font-bold">{level.name}</h1>
         <p className="text-muted">
-          {isQ ? 'Q-learning' : 'Genetic algorithm'}.{' '}
+          Q-learning.{' '}
           {best === null
             ? 'Not cleared yet.'
             : <>Your best is {plural(best)} <span className="text-star">{'★'.repeat(starsFor(level, best))}</span></>}
@@ -140,14 +136,13 @@ export default function Game({ level }: { level: Level }) {
         </button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section>
           <GameCanvas level={level} result={result} tickMs={speed} onDone={onReplayDone} />
           <p className="mt-2 text-sm text-muted">
-            Each colored square is one character from this generation{isQ ? ' (some of their moves are random while they explore)' : ''}. Red ones fell in a pit.
+            Each colored square is one character from this generation (some of their moves are random while they explore). Red ones fell in a pit.
             The <span className="font-bold text-flagrun">orange dashed line</span> is the test run with no randomness. If it reaches the flag, you&apos;ve cleared the level.
           </p>
-
           <div className="mt-4">
             <Controls
               generation={trainerRef.current?.generation ?? 0}
@@ -162,64 +157,52 @@ export default function Game({ level }: { level: Level }) {
               speed={speed}
               onSpeed={setSpeed}
             />
-            {noRules && (
-              <p className="mt-3 rounded-md bg-note px-3 py-2 text-sm">
-                There are no {isQ ? 'reward' : 'fitness'} blocks, so the AI has nothing to aim for. Drag one in from the editor.
-              </p>
-            )}
-          </div>
-
-          <div className="mt-8 grid gap-6 md:grid-cols-2">
-            <div>
-              <h2 className="mb-2 text-lg font-bold">{isQ ? 'Reward' : 'Fitness'} per generation</h2>
-              <div className="panel p-3"><RewardChart data={history} label={isQ ? 'Reward' : 'Fitness'} /></div>
-            </div>
-            {isQ ? (
-              <div>
-                <h2 className="mb-2 text-lg font-bold">What the AI has learned so far</h2>
-                <QHeatmap level={level} table={qTable} />
-              </div>
-            ) : (
-              <div className="text-[15px]">
-                <h2 className="mb-2 text-lg font-bold">How this generation was made</h2>
-                <ol className="list-decimal space-y-1 pl-5">
-                  <li>Score every character with your fitness blocks.</li>
-                  <li>Keep the top 4 unchanged (the elite).</li>
-                  <li>Breed the rest from the top half: cut two parents&apos; move lists and join them.</li>
-                  <li>Mutate: each move has a {Math.round(sliders.mutationRate * 100)}% chance to change.</li>
-                </ol>
-                <p className="mt-2 text-muted">There is no table here. Each character just plays a memorized list of moves.</p>
-              </div>
-            )}
           </div>
         </section>
 
         <aside className="space-y-6">
           <div>
-            <div className="mb-2 flex items-baseline">
-              <h2 className="text-lg font-bold">Your {isQ ? 'reward' : 'fitness'} blocks</h2>
-              <button
-                onClick={() => setBlocksResetKey((k) => k + 1)}
-                className="ml-auto text-sm text-muted underline underline-offset-2 hover:text-ink"
-              >
-                Start over
-              </button>
-            </div>
-            <p className="mb-2 text-sm text-muted">Drag blocks from the strip at the top (it scrolls sideways) into the space below and change the numbers. Drop a block on the bin to delete it.</p>
-            <div className="h-[380px] overflow-hidden rounded-lg border-2 border-ink/80 bg-white">
-              <BlockEditor levelId={level.id} method={level.method} setup={setup} onChange={setRules} resetKey={blocksResetKey} />
-            </div>
+            <h2 className="mb-2 text-lg font-bold">Reward per generation</h2>
+            <div className="panel p-3"><RewardChart data={history} label="Reward" /></div>
           </div>
           <div>
-            <h2 className="mb-2 text-lg font-bold">What the AI sees</h2>
-            <pre className="whitespace-pre-wrap rounded-md bg-note px-3 py-2.5 font-mono text-[13px] leading-relaxed text-ink">
-              {isQ
-                ? ['reward = 0', ...(rules as RewardRule[]).map((r) => `if ${EVENT_LABELS[r.event]}: reward ${r.value < 0 ? `-= ${-r.value}` : `+= ${r.value}`}`)].join('\n')
-                : ['fitness = 0', ...(rules as FitnessRule[]).map((r) => `fitness ${r.weight < 0 ? '-=' : '+='} ${MEASURE_LABELS[r.measure]} × ${Math.abs(r.weight)}`)].join('\n')}
-            </pre>
+            <h2 className="mb-2 text-lg font-bold">What the AI has learned so far</h2>
+            <QHeatmap level={level} table={qTable} />
           </div>
         </aside>
       </div>
+
+      <section className="mt-10">
+        <div className="mb-2 flex flex-wrap items-baseline gap-x-4">
+          <h2 className="text-xl font-bold">Your reward program</h2>
+          <p className="text-sm text-muted">Runs after every move. Reward starts at 0 and your blocks decide what the move earned.</p>
+          <button
+            onClick={() => setBlocksResetKey((k) => k + 1)}
+            className="ml-auto text-sm text-muted underline underline-offset-2 hover:text-ink"
+          >
+            Start over
+          </button>
+        </div>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div>
+            <div className="h-[520px] overflow-hidden rounded-lg border-2 border-ink/80 bg-white">
+              <BlockEditor levelId={level.id} setup={setup} onChange={setProgram} resetKey={blocksResetKey} />
+            </div>
+            <p className="mt-2 text-sm text-muted">
+              Pick a category on the left and drag blocks into the workspace. Blocks that aren&apos;t snapped into a stack don&apos;t run. Drop a block on the bin to delete it.
+            </p>
+          </div>
+          <div>
+            <h3 className="mb-2 font-bold">What the AI sees</h3>
+            <pre className="overflow-x-auto rounded-md bg-note px-3 py-2.5 font-mono text-[13px] leading-relaxed text-ink">{programText(program)}</pre>
+            {noRules && (
+              <p className="mt-3 rounded-md border border-line bg-white px-3 py-2 text-sm">
+                Your program doesn&apos;t change the reward yet, so the AI has nothing to aim for.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
 
       {showLesson && <LessonCard lesson={lesson} onClose={() => setShowLesson(false)} />}
 

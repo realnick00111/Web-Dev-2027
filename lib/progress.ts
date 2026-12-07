@@ -6,7 +6,7 @@ const BEST = (id: number) => `rlp.best.${id}`;
 /** Fired on window whenever best scores change, so the level tabs can update their stars. */
 export const PROGRESS_EVENT = 'rlp-progress';
 const announce = () => { try { window.dispatchEvent(new Event(PROGRESS_EVENT)); } catch { /* not in a browser */ } };
-const BLOCKS = (id: number) => `rlp.blocks.${id}`;
+const BLOCKS = (id: number) => `rlp.program.${id}`; // was rlp.blocks before the blocks became programs
 
 function read(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }

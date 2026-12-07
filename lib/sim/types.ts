@@ -1,10 +1,10 @@
 // Shared contracts (PLAN.md §5). No React, DOM, or Canvas in lib/sim.
+import type { RewardProgram } from './program';
 
 export type Action = 'left' | 'right' | 'jump' | 'wait';
 export const ACTIONS: Action[] = ['left', 'right', 'jump', 'wait'];
 
 export type GameEvent = 'reachFlag' | 'fellInPit' | 'step' | 'closer' | 'farther' | 'hitWall';
-export interface RewardRule { event: GameEvent; value: number }
 
 export type Measure = 'distance' | 'reachedFlag' | 'fellInPit' | 'stepsUsed';
 export interface FitnessRule { measure: Measure; weight: number }
@@ -35,7 +35,7 @@ export interface GenerationResult {
 
 export interface QConfig {
   method: 'q';
-  rules: RewardRule[];
+  program: RewardProgram; // the player's reward blocks, run after every move
   alpha: number; // learning rate
   gamma: number; // discount
   epsDecay: number; // ε multiplier per generation

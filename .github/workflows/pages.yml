@@ -1,5 +1,8 @@
 name: Deploy to GitHub Pages
 
+# The site has one folder per draft:
+#   /draft1/  built from the "draft1" tag
+#   /draft2/  built from main
 on:
   push:
     branches: [main]
@@ -17,23 +20,33 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: draft2
+      - uses: actions/checkout@v4
+        with:
+          ref: draft1
+          path: draft1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run test:sim
-      - name: Build static site
-        run: npm run build
-        env:
-          PAGES_BASE_PATH: /${{ github.event.repository.name }}
-          NEXT_TELEMETRY_DISABLED: 1
-      - run: touch out/.nojekyll
+          cache-dependency-path: draft*/package-lock.json
+      - name: Build both drafts
+        run: |
+          mkdir site
+          for d in draft1 draft2; do
+            (cd $d && npm ci && npm run test:sim && PAGES_BASE_PATH=/${{ github.event.repository.name }}/$d npm run build)
+            cp -r $d/out site/$d
+          done
+          cp draft2/deploy/index.html site/index.html
+          touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: out
+          path: site
 
   deploy:
     needs: build

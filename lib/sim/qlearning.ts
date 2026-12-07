@@ -1,6 +1,6 @@
 import { startState } from './level';
 import { step } from './physics';
-import { rewardFor } from './rewards';
+import { runReward } from './program';
 import { createRng, type Rng } from './rng';
 import { ACTIONS, type CharState, type GenerationResult, type Level, type QConfig, type Trainer } from './types';
 
@@ -72,7 +72,7 @@ export function createQTrainer(level: Level, initial: QConfig): Trainer {
           const q = getQ(stateKey(s));
           const a = rng.next() < eps ? rng.int(ACTIONS.length) : argmax(q, rng);
           const { next, events } = step(level, s, ACTIONS[a]);
-          const r = rewardFor(events, config.rules);
+          const r = runReward(config.program, { level, before: s, after: next, action: ACTIONS[a], events, step: t + 1 });
           scores[i] += r;
           const future = next.done ? 0 : Math.max(...getQ(stateKey(next)));
           // Q[s][a] += α * (reward + γ * max(Q[s']) - Q[s][a])   (one shared table, updated every tick)

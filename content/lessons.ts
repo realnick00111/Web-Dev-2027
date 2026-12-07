@@ -1,13 +1,10 @@
-import type { GameEvent, Measure } from '@/lib/sim/types';
+import type { SensorSet } from '@/lib/blocks/rewardBlocks';
 
 export interface LevelSetup {
-  /** Events (Q-learning) or measures (GA) the player can pick from. */
-  events?: GameEvent[];
-  measures?: Measure[];
-  /** Blocks on the workspace when the level starts. */
-  starting: { a: string; n: number }[];
-  /** Ready-made blocks in the toolbox. */
-  toolbox: { a: string; n: number }[];
+  /** Which sensor options the level's blocks offer. */
+  sensors: SensorSet;
+  /** Blocks on the workspace when the level starts (Blockly JSON). */
+  starting: object;
   sliders: ('alpha' | 'epsDecay' | 'mutationRate' | 'population')[];
 }
 
@@ -19,30 +16,39 @@ export interface Lesson {
   tips: string[];
 }
 
+// Starting program for both levels: "if character reached the flag: change reward by 100".
+const FLAG_ONLY = {
+  blocks: {
+    languageVersion: 0,
+    blocks: [{
+      type: 'controls_if',
+      x: 24,
+      y: 24,
+      inputs: {
+        IF0: { block: { type: 'sense_check', fields: { CHECK: 'reachFlag' } } },
+        DO0: { block: { type: 'reward_change', inputs: { NUM: { shadow: { type: 'math_number', fields: { NUM: 100 } } } } } },
+      },
+    }],
+  },
+};
+
 export const SETUPS: Record<number, LevelSetup> = {
   1: {
-    events: ['reachFlag', 'step', 'closer', 'farther', 'hitWall'],
-    starting: [{ a: 'reachFlag', n: 100 }],
-    toolbox: [
-      { a: 'reachFlag', n: 100 },
-      { a: 'closer', n: 1 },
-      { a: 'farther', n: -1 },
-      { a: 'step', n: -1 },
-      { a: 'hitWall', n: -1 },
-    ],
+    sensors: {
+      checks: ['reachFlag', 'closer', 'farther', 'hitWall', 'onGround'],
+      readings: ['distance', 'prevDistance', 'x', 'height', 'step'],
+      ahead: ['crate'],
+    },
+    starting: FLAG_ONLY,
     sliders: [],
   },
   2: {
-    events: ['reachFlag', 'fellInPit', 'step', 'closer', 'farther', 'hitWall'],
-    starting: [{ a: 'reachFlag', n: 100 }],
-    toolbox: [
-      { a: 'reachFlag', n: 100 },
-      { a: 'fellInPit', n: -50 },
-      { a: 'closer', n: 1 },
-      { a: 'farther', n: -1 },
-      { a: 'step', n: -1 },
-      { a: 'hitWall', n: -1 },
-    ],
+    sensors: {
+      checks: ['reachFlag', 'fellInPit', 'closer', 'farther', 'hitWall', 'onGround'],
+      readings: ['distance', 'prevDistance', 'x', 'height', 'step'],
+      ahead: ['pit', 'crate'],
+    },
+    starting: FLAG_ONLY,
     sliders: ['alpha', 'epsDecay'],
   },
 };
@@ -50,11 +56,12 @@ export const SETUPS: Record<number, LevelSetup> = {
 export const LESSONS: Record<number, Lesson> = {
   1: {
     title: 'Level 1: First Steps',
-    idea: 'Rewards and generations',
+    idea: 'Reward programs and generations',
     body: [
-      "Here you're the coach. Ten characters start out pressing buttons at random, and the rewards you hand out tell them what counts as good.",
+      "Here you're the coach. Ten characters start out pressing buttons at random, and the reward program you build tells them what counts as good.",
+      'Your program runs after every single move. Reward starts at 0, your blocks change it, and whatever it ends up as is what that move earned. You can use if blocks, loops, math and variables, just like real code.',
       'One character\'s run from start to finish is called an episode. All ten runs together make a generation. The characters share one table of notes, so whatever one of them learns, they all know.',
-      'Right now the only reward is +100 for reaching the flag, and they almost never get there by accident. Add a small reward for moving closer to the flag and see how much faster they learn.',
+      'Right now the program only gives +100 for reaching the flag, and they almost never get there by accident. Give them a small reward for getting closer and see how much faster they learn.',
     ],
     deeper: [
       'This is Q-learning. For every tile (the "state") and every button (the "action"), the AI keeps a score Q(s, a): how much reward it expects if it presses that button there.',
@@ -62,17 +69,19 @@ export const LESSONS: Record<number, Lesson> = {
       'Early on it explores by pressing random buttons. Each generation it explores a bit less (ε goes down) and trusts its table more.',
     ],
     tips: [
-      'Small rewards that point the way (like +1 for moving closer) help a lot.',
-      'If stepping closer earns points but stepping away costs nothing, they may learn to pace back and forth to farm points. A −1 for moving away fixes that.',
-      'You clear the level when the test run (no randomness at all) reaches the flag.',
+      'One way: an if block with "character moved closer to the flag" that changes reward by 1.',
+      'A shorter way with math: change reward by (distance to flag before this move − distance to flag). That is +1 for a step closer and −1 for a step away.',
+      'If stepping closer earns points but stepping away costs nothing, they may learn to pace back and forth to farm points.',
+      'Variables reset to 0 before every move, so use them for working things out, not for keeping score.',
     ],
   },
   2: {
     title: 'Level 2: Mind the Gap',
-    idea: 'Penalties and settings',
+    idea: 'Penalties, loops and settings',
     body: [
       'Now there are pits. A character that falls in is out for the rest of the episode, so it collects no more reward.',
-      'A penalty is just a negative reward. Give −50 for falling in a pit and the AI learns to jump instead.',
+      'A penalty is just a negative reward. Change reward by −50 when a character falls in a pit and the AI learns to jump instead.',
+      'There\'s a new sensor that looks ahead for pits. Put it inside a "count with i from 1 to 3" loop to check several tiles at once.',
       'You can also change two settings: the learning rate (α) and how fast exploring fades (ε decay).',
     ],
     deeper: [
@@ -81,7 +90,8 @@ export const LESSONS: Record<number, Lesson> = {
     ],
     tips: [
       'With only +100 at the flag, this level is very hard. Watch the chart to see why.',
-      'If they get stuck pacing in front of a pit, that\'s reward hacking. Walking back and forth still earns points for moving closer, so make moving away cost as much as moving closer pays.',
+      'Try a loop that gives a bonus for jumping when a pit is 1 or 2 tiles ahead. Sounds smart, right? Watch what happens: they learn to hop in place in front of the pit to farm the bonus. That\'s called reward hacking.',
+      'Rewards for getting closer, a penalty for falling and +100 at the flag clear this level in about 8 generations.',
       'Try ε decay closer to 0.95 if they give up exploring too soon.',
     ],
   },
@@ -101,5 +111,11 @@ export const GLOSSARY: { term: string; def: string }[] = [
   { term: 'Discount (γ)', def: 'How much the AI cares about future rewards compared to rewards right now.' },
   { term: 'Exploration (ε)', def: 'The chance the AI presses a random button instead of the one it thinks is best. It starts at 100% and shrinks each generation (ε decay).' },
   { term: 'Test run', def: 'After each generation, one run with no randomness at all. If it reaches the flag, the level is cleared.' },
+  { term: 'Reward program', def: 'The blocks you build. They run after every move and decide how much reward that move earned.' },
+  { term: 'If block', def: 'Runs the blocks inside it only when its condition is true. "Else if" and "else" give it other paths to take.' },
+  { term: 'Loop', def: 'Runs the blocks inside it more than once. "Repeat" runs them a set number of times. "Count with" also gives you a variable that counts up each time.' },
+  { term: 'Variable', def: 'A named box that holds a number. In this game every variable starts at 0 before each move.' },
+  { term: 'Sensor', def: 'A block that reads something about the character, like its distance to the flag or whether a pit is ahead.' },
+  { term: 'Reward hacking', def: 'When the AI finds a way to collect reward that you never meant to give, like pacing back and forth to farm "moved closer" points.' },
   { term: 'Seed', def: 'The starting number for the random number generator. Same blocks + same seed always give the same result.' },
 ];

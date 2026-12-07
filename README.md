@@ -1,8 +1,15 @@
-# Train the Jumpers (Draft 1)
+# Train the Jumpers
 
-TSA High School Webmaster 2026 project draft. Players don't beat the platformer: they **train AI characters** to beat it, using reward blocks (Q-learning, levels 1 and 2). Score = how few generations it takes to clear the level.
+TSA High School Webmaster 2026 project draft. Players don't beat the platformer: they **train AI characters** to beat it, by building a reward program out of blocks: if / else if / else, loops, math, variables and sensors. The program runs after every move and decides what that move earned (Q-learning, levels 1 and 2). Score = how few generations it takes to clear the level.
 
 See `../PLAN.md` for the full plan.
+
+## Live site
+
+- https://realnick00111.github.io/Web-Dev-2027/draft2/ is this version (built from `main`).
+- https://realnick00111.github.io/Web-Dev-2027/draft1/ is the first draft (built from the `draft1` tag), with the simpler "when this happens, give points" blocks.
+
+The GitHub Pages workflow builds both on every push to `main`.
 
 ## Run it
 
@@ -17,8 +24,8 @@ npm run build      # production build
 
 | Folder | What's in it |
 |---|---|
-| `lib/sim/` | Game logic in pure TypeScript (no React/DOM): physics, seeded RNG, Q-learning, genetic algorithm, `createTrainer()` |
-| `lib/blocks/` | Blockly block definitions and blocks → rules conversion |
+| `lib/sim/` | Game logic in pure TypeScript (no React/DOM): physics, seeded RNG, Q-learning, genetic algorithm, the reward program interpreter (`program.ts`), `createTrainer()` |
+| `lib/blocks/` | Our Blockly blocks (reward + sensors), the toolbox, and blocks → reward program |
 | `lib/progress.ts` | Best scores and saved blocks in `localStorage` |
 | `levels/` | Level JSON files (`#` solid, `.` empty, `S` start, `F` flag) |
 | `content/lessons.ts` | Lesson cards, per-level block setup, glossary |
@@ -28,10 +35,12 @@ npm run build      # production build
 
 ## Current headless results (seeded, repeatable)
 
-| Level | Starter blocks | Good blocks |
-|---|---|---|
-| 1 First Steps | 72 gens | 2 gens |
-| 2 Mind the Gap | not cleared in 100 | 8 gens |
+Test programs live in `scripts/headless.ts`.
+
+| Level | Starter (+100 at the flag) | If blocks | Math (distance before − distance) | Loop (jump bonus near pits) |
+|---|---|---|---|---|
+| 1 First Steps | 72 gens | 2 gens | 2 gens | 2 gens |
+| 2 Mind the Gap | not cleared in 100 | 8 gens | 8 gens | not cleared in 100 (reward hacking) |
 
 ## Look and feel
 
