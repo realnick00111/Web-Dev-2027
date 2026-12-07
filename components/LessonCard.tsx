@@ -4,35 +4,38 @@ import type { Lesson } from '@/content/lessons';
 
 export default function LessonCard({ lesson, onClose }: { lesson: Lesson; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="lesson-title"
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">New idea: {lesson.idea}</p>
-        <h2 id="lesson-title" className="mt-1 text-2xl font-bold">{lesson.title}</h2>
-        <div className="mt-4 space-y-3 text-slate-700">
-          {lesson.body.map((p, i) => <p key={i}>{p}</p>)}
+        <div className="border-b-[6px] border-grass bg-soil px-6 pb-4 pt-5 text-paper">
+          <h2 id="lesson-title" className="font-pixel text-2xl font-bold">{lesson.title}</h2>
+          <p className="mt-1 text-paper/75">New in this level: {lesson.idea.toLowerCase()}</p>
         </div>
-        <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-600">
-          {lesson.tips.map((t, i) => <li key={i}>{t}</li>)}
-        </ul>
-        <details className="mt-4 rounded-lg bg-slate-50 p-3">
-          <summary className="cursor-pointer font-semibold text-slate-800">Go deeper (the math)</summary>
-          <div className="mt-2 space-y-2 text-sm text-slate-700">
-            {lesson.deeper.map((p, i) => <p key={i}>{p}</p>)}
+        <div className="px-6 pb-6 pt-5">
+          <div className="space-y-3 text-[17px] leading-relaxed">
+            {lesson.body.map((p, i) => <p key={i}>{p}</p>)}
           </div>
-        </details>
-        <button
-          onClick={onClose}
-          className="mt-6 w-full rounded-lg bg-blue-600 py-2.5 font-semibold text-white hover:bg-blue-700"
-          autoFocus
-        >
-          Let&apos;s train
-        </button>
+          <div className="mt-5 rounded-md bg-note px-4 py-3">
+            <p className="font-bold">Tips</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px]">
+              {lesson.tips.map((t, i) => <li key={i}>{t}</li>)}
+            </ul>
+          </div>
+          <details className="mt-4 text-[15px]">
+            <summary className="cursor-pointer font-bold text-jumper hover:text-jumper-dark">Show me the math</summary>
+            <div className="mt-2 space-y-2 border-l-2 border-line pl-4 text-muted">
+              {lesson.deeper.map((p, i) => <p key={i}>{p}</p>)}
+            </div>
+          </details>
+          <button onClick={onClose} className="btn-go mt-6 w-full" autoFocus>
+            Start training
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -31,42 +31,91 @@ export default function GameCanvas({ level, result, tickMs, onDone }: Props) {
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    const W = g.width * TILE, H = g.height * TILE;
+
+    // Sky, plus a few clouds placed from the level seed so each level always looks the same.
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#b9dcf5');
+    sky.addColorStop(1, '#e6f3fc');
+    let cs = level.seed;
+    const rand = () => ((cs = (cs * 16807) % 2147483647) / 2147483647);
+    const clouds = Array.from({ length: Math.max(2, Math.round(g.width / 9)) }, (_, i) => ({
+      x: (i + 0.2 + rand() * 0.6) * (W / Math.max(2, Math.round(g.width / 9))),
+      y: TILE * (0.8 + rand() * 2.2),
+      r: TILE * (0.45 + rand() * 0.3),
+    }));
+
+    const drawCloud = (cx: number, cy: number, r: number) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.9, cy + r * 0.25, r * 0.75, 0, Math.PI * 2);
+      ctx.arc(cx - r * 0.9, cy + r * 0.3, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
     const drawLevel = () => {
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(0, 0, g.width * TILE, g.height * TILE);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+      clouds.forEach((c) => drawCloud(c.x, c.y, c.r));
+
       for (let y = 0; y < g.height; y++) {
         for (let x = 0; x < g.width; x++) {
           if (!g.solid[y][x]) continue;
+          const px = x * TILE, py = y * TILE;
           const ground = y === g.height - 1;
-          ctx.fillStyle = ground ? '#65a30d' : '#a16207';
-          ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
-          ctx.strokeStyle = ground ? '#3f6212' : '#713f12';
-          ctx.strokeRect(x * TILE + 0.5, y * TILE + 0.5, TILE - 1, TILE - 1);
-          if (!ground) { // crate cross
+          if (ground) {
+            // dirt with a grass top, and a darker side where the ground meets a pit
+            ctx.fillStyle = '#8a5a2b';
+            ctx.fillRect(px, py, TILE, TILE);
+            ctx.fillStyle = '#7a4e24';
+            ctx.fillRect(px + 6, py + 16, 4, 4);
+            ctx.fillRect(px + 20, py + 23, 4, 4);
+            ctx.fillStyle = '#5d9c2b';
+            ctx.fillRect(px, py, TILE, 8);
+            ctx.fillStyle = '#467a1d';
+            ctx.fillRect(px, py + 8, TILE, 2);
+            if (!g.solid[y][x - 1] && x > 0) ctx.fillRect(px, py, 3, TILE);
+            if (!g.solid[y][x + 1] && x < g.width - 1) ctx.fillRect(px + TILE - 3, py, 3, TILE);
+          } else {
+            // wooden crate
+            ctx.fillStyle = '#c0843d';
+            ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
+            ctx.strokeStyle = '#6e4419';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
             ctx.beginPath();
-            ctx.moveTo(x * TILE + 4, y * TILE + 4); ctx.lineTo(x * TILE + TILE - 4, y * TILE + TILE - 4);
-            ctx.moveTo(x * TILE + TILE - 4, y * TILE + 4); ctx.lineTo(x * TILE + 4, y * TILE + TILE - 4);
+            ctx.moveTo(px + 4, py + 4); ctx.lineTo(px + TILE - 4, py + TILE - 4);
+            ctx.moveTo(px + TILE - 4, py + 4); ctx.lineTo(px + 4, py + TILE - 4);
             ctx.stroke();
+            ctx.lineWidth = 1;
           }
         }
       }
-      // pits: dark gap in the floor row
+      // pits: a dark hole in the floor row
       for (let x = 0; x < g.width; x++) {
         if (!g.solid[g.height - 1][x]) {
-          ctx.fillStyle = '#0f172a';
+          const pit = ctx.createLinearGradient(0, (g.height - 1) * TILE, 0, H);
+          pit.addColorStop(0, '#2a1d14');
+          pit.addColorStop(1, '#0d0907');
+          ctx.fillStyle = pit;
           ctx.fillRect(x * TILE, (g.height - 1) * TILE, TILE, TILE);
         }
       }
-      // start
-      ctx.fillStyle = 'rgba(59,130,246,0.25)';
-      ctx.fillRect(g.start.x * TILE, g.start.y * TILE, TILE, TILE);
+      // start pad
+      ctx.fillStyle = 'rgba(47,99,201,0.18)';
+      ctx.fillRect(g.start.x * TILE + 2, g.start.y * TILE + TILE - 5, TILE - 4, 5);
       // flag
       const fx = g.flag.x * TILE, fy = g.flag.y * TILE;
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(fx + 6, fy + 2, 3, TILE - 2);
-      ctx.fillStyle = '#16a34a';
+      ctx.fillStyle = '#4b5563';
+      ctx.fillRect(fx + 7, fy - 10, 3, TILE + 10);
+      ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.moveTo(fx + 9, fy + 3); ctx.lineTo(fx + 26, fy + 9); ctx.lineTo(fx + 9, fy + 15);
+      ctx.arc(fx + 8.5, fy - 11, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e8742a';
+      ctx.beginPath();
+      ctx.moveTo(fx + 10, fy - 7); ctx.lineTo(fx + 28, fy - 1); ctx.lineTo(fx + 10, fy + 6);
       ctx.fill();
     };
 
@@ -77,7 +126,7 @@ export default function GameCanvas({ level, result, tickMs, onDone }: Props) {
       ctx.beginPath();
       ctx.roundRect(px, py, s, s, 5);
       ctx.fill();
-      if (outline) { ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; }
+      if (outline) { ctx.strokeStyle = '#1e2933'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; }
       ctx.fillStyle = '#fff';
       ctx.fillRect(px + 4, py + 5, 4, 4);
       ctx.fillRect(px + s - 8, py + 5, 4, 4);
@@ -86,7 +135,7 @@ export default function GameCanvas({ level, result, tickMs, onDone }: Props) {
 
     const drawTestRun = (path: CharState[], upTo: number) => {
       if (path.length < 2) return;
-      ctx.strokeStyle = '#f97316';
+      ctx.strokeStyle = '#e8742a';
       ctx.lineWidth = 3;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -98,12 +147,12 @@ export default function GameCanvas({ level, result, tickMs, onDone }: Props) {
       ctx.setLineDash([]);
       ctx.lineWidth = 1;
       const end = path[Math.min(upTo, path.length - 1)];
-      drawChar(end.x, end.y, '#f97316', 1, true);
+      drawChar(end.x, end.y, '#e8742a', 1, true);
     };
 
     if (!result) {
       drawLevel();
-      drawChar(g.start.x, g.start.y, '#3b82f6', 1);
+      drawChar(g.start.x, g.start.y, '#2f63c9', 1);
       return;
     }
 
@@ -146,7 +195,7 @@ export default function GameCanvas({ level, result, tickMs, onDone }: Props) {
   return (
     <canvas
       ref={canvasRef}
-      className="block w-full rounded-lg border border-slate-300"
+      className="block w-full rounded-md border-[3px] border-ink"
       style={{ aspectRatio: `${level.rows[0].length} / ${level.rows.length}` }}
     />
   );

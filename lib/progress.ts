@@ -1,7 +1,11 @@
 // Browser-only progress storage. Every access is wrapped: storage can be blocked or empty.
 import type { Level } from './sim/types';
+import { LEVELS } from '@/levels';
 
 const BEST = (id: number) => `rlp.best.${id}`;
+/** Fired on window whenever best scores change, so the level tabs can update their stars. */
+export const PROGRESS_EVENT = 'rlp-progress';
+const announce = () => { try { window.dispatchEvent(new Event(PROGRESS_EVENT)); } catch { /* not in a browser */ } };
 const BLOCKS = (id: number) => `rlp.blocks.${id}`;
 
 function read(key: string): string | null {
@@ -25,6 +29,7 @@ export function saveClear(levelId: number, generations: number): boolean {
   const best = getBest(levelId);
   if (best !== null && best <= generations) return false;
   write(BEST(levelId), String(generations));
+  announce();
   return true;
 }
 
@@ -49,5 +54,6 @@ export function clearBlocks(levelId: number) {
 }
 
 export function clearAllProgress() {
-  for (const id of [1, 2, 3]) { write(BEST(id), null); write(BLOCKS(id), null); }
+  for (const { id } of LEVELS) { write(BEST(id), null); write(BLOCKS(id), null); }
+  announce();
 }
