@@ -39,7 +39,8 @@ jobs:
         run: |
           mkdir site
           for d in draft1 draft2; do
-            (cd $d && npm ci && npm run test:sim && PAGES_BASE_PATH=/${{ github.event.repository.name }}/$d npm run build)
+            # draft1 still downloads its fonts from Google, which sometimes fails, so the build gets one retry.
+            (cd $d && npm ci && npm run test:sim && export PAGES_BASE_PATH=/${{ github.event.repository.name }}/$d && (npm run build || (sleep 20 && npm run build)))
             cp -r $d/out site/$d
           done
           cp draft2/deploy/index.html site/index.html

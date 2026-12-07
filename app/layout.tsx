@@ -1,13 +1,26 @@
 import type { Metadata } from 'next';
-import { Atkinson_Hyperlegible, Pixelify_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 import Link from 'next/link';
 import LevelNav, { ClearProgress } from '@/components/LevelNav';
 import './globals.css';
 
 // Atkinson Hyperlegible was designed by the Braille Institute for readers with low vision.
 // Pixelify Sans is only for titles, to match the pixel look of the game.
-const body = Atkinson_Hyperlegible({ subsets: ['latin'], weight: ['400', '700'], variable: '--font-body' });
-const pixel = Pixelify_Sans({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-pixel' });
+// Both are stored in app/fonts so the build never has to download them.
+const body = localFont({
+  src: [
+    { path: './fonts/atkinson-hyperlegible-latin-400-normal.woff2', weight: '400' },
+    { path: './fonts/atkinson-hyperlegible-latin-700-normal.woff2', weight: '700' },
+  ],
+  variable: '--font-body',
+});
+const pixel = localFont({
+  src: [
+    { path: './fonts/pixelify-sans-latin-500-normal.woff2', weight: '500' },
+    { path: './fonts/pixelify-sans-latin-700-normal.woff2', weight: '700' },
+  ],
+  variable: '--font-pixel',
+});
 
 export const metadata: Metadata = {
   title: 'Train the Jumpers',
