@@ -188,9 +188,6 @@ export default function Game({ level }: { level: Level }) {
             <div className="h-[520px] overflow-hidden rounded-lg border-2 border-ink/80 bg-white">
               <BlockEditor levelId={level.id} setup={setup} onChange={setProgram} resetKey={blocksResetKey} />
             </div>
-            <p className="mt-2 text-sm text-muted">
-              Pick a category on the left and drag blocks into the workspace. Blocks that aren&apos;t snapped into a stack don&apos;t run. Drop a block on the bin to delete it.
-            </p>
           </div>
           <div>
             <h3 className="mb-2 font-bold">What the AI sees</h3>

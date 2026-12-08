@@ -58,10 +58,10 @@ export const LESSONS: Record<number, Lesson> = {
     title: 'Level 1: First Steps',
     idea: 'Reward programs and generations',
     body: [
-      "Here you're the coach. Ten characters start out pressing buttons at random, and the reward program you build tells them what counts as good.",
+      'Ten characters start out pressing buttons at random, and the reward program you build tells them what counts as good.',
       'Your program runs after every single move. Reward starts at 0, your blocks change it, and whatever it ends up as is what that move earned. You can use if blocks, loops, math and variables, just like real code.',
       'One character\'s run from start to finish is called an episode. All ten runs together make a generation. The characters share one table of notes, so whatever one of them learns, they all know.',
-      'Right now the program only gives +100 for reaching the flag, and they almost never get there by accident. Give them a small reward for getting closer and see how much faster they learn.',
+      'Give them a small reward for getting closer and see how much faster they learn.',
     ],
     deeper: [
       'This is Q-learning. For every tile (the "state") and every button (the "action"), the AI keeps a score Q(s, a): how much reward it expects if it presses that button there.',
