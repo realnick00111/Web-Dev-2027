@@ -10,6 +10,8 @@ import type { RewardProgram } from '@/lib/sim/program';
 import type { LevelSetup } from '@/content/lessons';
 
 Blockly.setLocale(En as unknown as { [key: string]: string });
+// No "do" label inside if / else if blocks (loops keep theirs). Blockly skips empty labels.
+Blockly.Msg['CONTROLS_IF_MSG_THEN'] = '';
 
 // Warm, flat workspace that matches the rest of the site.
 const theme = Blockly.Theme.defineTheme('jumpers', {
