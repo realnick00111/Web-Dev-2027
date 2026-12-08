@@ -33,11 +33,23 @@ export default function GameCanvas({ level, result, tickMs, skip = 0, onDone }: 
     const canvas = canvasRef.current;
     if (!canvas) return;
     const g = parseLevel(level);
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = g.width * TILE * dpr;
-    canvas.height = g.height * TILE * dpr;
     const ctx = canvas.getContext('2d')!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Draw at the size the canvas is shown at (it grows in full screen), so it stays sharp.
+    // Everything below draws in level units: one tile = TILE.
+    const fit = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = canvas.clientWidth || g.width * TILE;
+      const cssH = canvas.clientHeight || g.height * TILE;
+      const w = Math.max(1, Math.round(cssW * dpr));
+      const h = Math.max(1, Math.round(cssH * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      ctx.setTransform(w / (g.width * TILE), 0, 0, h / (g.height * TILE), 0, 0);
+    };
+    fit();
 
     const W = g.width * TILE, H = g.height * TILE;
 
@@ -159,9 +171,14 @@ export default function GameCanvas({ level, result, tickMs, skip = 0, onDone }: 
     };
 
     if (!result) {
-      drawLevel();
-      drawChar(g.start.x, g.start.y, '#2f63c9', 1);
-      return;
+      const drawStill = () => {
+        drawLevel();
+        drawChar(g.start.x, g.start.y, '#2f63c9', 1);
+      };
+      drawStill();
+      const ro = new ResizeObserver(() => { fit(); drawStill(); });
+      ro.observe(canvas);
+      return () => ro.disconnect();
     }
 
     const frames = result.frames;
@@ -171,8 +188,11 @@ export default function GameCanvas({ level, result, tickMs, skip = 0, onDone }: 
     let raf = 0;
     let startT: number | null = null;
     let finished = false;
+    let running = true;
+    let lastNow = 0;
 
     const render = (now: number) => {
+      lastNow = now;
       if (startT === null) startT = now;
       if (skipRef.current) {
         // Move the clock so this frame is the end of the replay, with the whole test run drawn.
@@ -196,6 +216,7 @@ export default function GameCanvas({ level, result, tickMs, skip = 0, onDone }: 
         const tt = Math.floor((t - last) * 1.5);
         drawTestRun(result.testRun, Math.max(0, tt));
         if (tt >= result.testRun.length - 1) {
+          running = false;
           if (!finished) { finished = true; onDoneRef.current?.(); }
           return;
         }
@@ -203,7 +224,19 @@ export default function GameCanvas({ level, result, tickMs, skip = 0, onDone }: 
       raf = requestAnimationFrame(render);
     };
     raf = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(raf);
+
+    // Resizing clears the canvas. While the replay runs the next frame redraws it;
+    // after it ends, draw the final frame again.
+    const ro = new ResizeObserver(() => {
+      fit();
+      if (!running && startT !== null) render(lastNow);
+    });
+    ro.observe(canvas);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, [level, result, tickMs]);
 
   return (

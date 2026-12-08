@@ -48,6 +48,9 @@ export default function Game({ level }: { level: Level }) {
   const [blocksResetKey, setBlocksResetKey] = useState(0);
   const [overBudget, setOverBudget] = useState(false);
   const [skipKey, setSkipKey] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  const stageRef = useRef<HTMLElement>(null);
   const pendingClear = useRef(false);
   const trainerRef = useRef<Trainer | null>(null);
 
@@ -55,6 +58,22 @@ export default function Game({ level }: { level: Level }) {
     setBest(getBest(level.id));
     if (firstVisit(level.id)) setShowLesson(true); // the lesson opens by itself only the first time
   }, [level.id]);
+
+  // Full screen shows the level, the caption and the controls. Esc or the button leaves it.
+  useEffect(() => {
+    setCanFullscreen(Boolean(document.fullscreenEnabled && stageRef.current?.requestFullscreen));
+    const onChange = () => setFullscreen(document.fullscreenElement !== null && document.fullscreenElement === stageRef.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      if (document.fullscreenElement && document.fullscreenElement === stageRef.current) void document.exitFullscreen();
+    };
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void stageRef.current?.requestFullscreen().catch(() => { /* the browser said no: stay as we are */ });
+  };
 
   // Keep the best score in step with the level tabs, and reset the blocks when all progress is cleared.
   useEffect(() => {
@@ -128,6 +147,8 @@ export default function Game({ level }: { level: Level }) {
     setBusy(false);
     if (pendingClear.current) {
       pendingClear.current = false;
+      // The "cleared" popup lives outside the full-screen area, so leave full screen to show it.
+      if (document.fullscreenElement) void document.exitFullscreen();
       setShowClear(true);
     }
   }, []);
@@ -155,9 +176,21 @@ export default function Game({ level }: { level: Level }) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section>
-          <GameCanvas level={level} result={result} tickMs={speed} skip={skipKey} onDone={onReplayDone} />
-          <p className="mt-2 text-sm text-muted">
+        <section
+          ref={stageRef}
+          className={fullscreen ? 'flex h-screen w-screen flex-col gap-3 overflow-auto bg-paper px-6 py-5' : undefined}
+        >
+          {fullscreen && <h2 className="font-pixel text-2xl font-bold">{level.name}</h2>}
+          {/* In full screen the level grows as big as fits, keeping its shape. */}
+          <div
+            className={fullscreen ? 'flex min-h-0 flex-1 items-center justify-center' : undefined}
+            style={fullscreen ? { containerType: 'size' } : undefined}
+          >
+            <div style={fullscreen ? { width: `min(100cqw, calc(100cqh * ${level.rows[0].length} / ${level.rows.length}))` } : undefined}>
+              <GameCanvas level={level} result={result} tickMs={speed} skip={skipKey} onDone={onReplayDone} />
+            </div>
+          </div>
+          <p className={`${fullscreen ? '' : 'mt-2 '}text-sm text-muted`}>
             Each colored square is one character from this generation (some of their moves are random while they explore). Red ones fell in a pit.
             The <span className="font-bold text-flagrun">orange dashed line</span> is the test run with no randomness. If it reaches the flag, you&apos;ve cleared the level.
           </p>
@@ -170,6 +203,8 @@ export default function Game({ level }: { level: Level }) {
               onFast={fastForward}
               onReset={reset}
               onSkip={() => setSkipKey((k) => k + 1)}
+              onFullscreen={canFullscreen ? toggleFullscreen : undefined}
+              fullscreen={fullscreen}
               sliders={setup.sliders}
               values={sliders}
               onSlider={onSlider}

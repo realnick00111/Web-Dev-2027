@@ -18,6 +18,9 @@ interface Props {
   onFast: () => void;
   onReset: () => void;
   onSkip: () => void;
+  /** Missing when the browser can't show the level in full screen. */
+  onFullscreen?: () => void;
+  fullscreen: boolean;
   sliders: SliderKey[];
   values: SliderValues;
   onSlider: (k: SliderKey, v: number) => void;
@@ -33,6 +36,9 @@ export default function Controls(p: Props) {
         <button onClick={p.onFast} disabled={p.busy} className="btn-dark">Fast-forward 10</button>
         {p.busy && <button onClick={p.onSkip} className="btn-plain">Skip replay</button>}
         <button onClick={p.onReset} className="btn-plain">Reset</button>
+        {p.onFullscreen && (
+          <button onClick={p.onFullscreen} className="btn-plain">{p.fullscreen ? 'Exit full screen' : 'Full screen'}</button>
+        )}
         <p className="ml-auto text-lg">
           Generation <b className="tabular-nums" data-testid="gen-counter">{p.generation}</b>
           {p.cleared && <span className="ml-3 rounded bg-grass px-2 py-0.5 text-sm font-bold text-white">Cleared</span>}
