@@ -14,3 +14,7 @@
 }
 
 input[type='range'] { accent-color: #2f63c9; }
+
+/* Tailwind's reset gives every <svg> display:block, which beats the display="none"
+   attribute Blockly uses to hide things like the toolbox flyout's scrollbar. */
+.injectionDiv svg[display='none'] { display: none; }
