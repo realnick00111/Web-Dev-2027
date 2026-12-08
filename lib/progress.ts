@@ -2,11 +2,22 @@
 import type { Level } from './sim/types';
 import { LEVELS } from '@/levels';
 
-const BEST = (id: number) => `rlp.best.${id}`;
-/** Fired on window whenever best scores change, so the level tabs can update their stars. */
-export const PROGRESS_EVENT = 'rlp-progress';
-const announce = () => { try { window.dispatchEvent(new Event(PROGRESS_EVENT)); } catch { /* not in a browser */ } };
+// Draft 1 is on the same website and uses rlp.best.N, so this draft keeps its own best scores.
+const BEST = (id: number) => `rlp.v2.best.${id}`;
 const BLOCKS = (id: number) => `rlp.program.${id}`; // was rlp.blocks before the blocks became programs
+const SEEN_LESSON = (id: number) => `rlp.v2.lesson.${id}`;
+
+/**
+ * Fired on window whenever saved progress changes, so the level tabs and the game screen can update.
+ * `detail.cleared` is true when the player wiped all saved progress.
+ */
+export const PROGRESS_EVENT = 'rlp-progress';
+export interface ProgressDetail { cleared: boolean }
+const announce = (cleared = false) => {
+  try {
+    window.dispatchEvent(new CustomEvent<ProgressDetail>(PROGRESS_EVENT, { detail: { cleared } }));
+  } catch { /* not in a browser */ }
+};
 
 function read(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -53,7 +64,14 @@ export function clearBlocks(levelId: number) {
   write(BLOCKS(levelId), null);
 }
 
+/** True the first time a level is opened in this browser, so its lesson shows once. */
+export function firstVisit(levelId: number): boolean {
+  if (read(SEEN_LESSON(levelId))) return false;
+  write(SEEN_LESSON(levelId), '1');
+  return true;
+}
+
 export function clearAllProgress() {
-  for (const { id } of LEVELS) { write(BEST(id), null); write(BLOCKS(id), null); }
-  announce();
+  for (const { id } of LEVELS) { write(BEST(id), null); write(BLOCKS(id), null); write(SEEN_LESSON(id), null); }
+  announce(true);
 }

@@ -18,7 +18,7 @@ export type Expr =
   | { k: 'lastMove'; a: Action }
   | { k: 'ahead'; thing: Thing; dist: Expr }
   | { k: 'math'; op: '+' | '-' | '*' | '/' | '^' | '%'; a: Expr; b: Expr }
-  | { k: 'fn'; op: 'sqrt' | 'abs' | 'neg' | 'round'; a: Expr }
+  | { k: 'fn'; op: 'sqrt' | 'abs' | 'neg' | 'round' | 'ln' | 'log10' | 'exp' | 'pow10'; a: Expr }
   | { k: 'cmp'; op: '=' | '!=' | '<' | '<=' | '>' | '>='; a: Expr; b: Expr }
   | { k: 'and' | 'or'; a: Expr; b: Expr }
   | { k: 'not'; a: Expr };
@@ -43,15 +43,20 @@ export interface MoveInfo {
 }
 
 export const MAX_LOOP = 100; // most times one loop can run
-const MAX_OPS = 5000; // most statements one move can run, so a runaway loop can't freeze the page
+// Most steps one move can run (every statement and every pass of a loop counts), so nested loops
+// can't freeze the page. A program that hits it stops there for that move.
+export const MAX_OPS = 2000;
 
 class OutOfOps extends Error {}
 
 const truthy = (v: number) => v !== 0 && !Number.isNaN(v);
 const finite = (v: number) => (Number.isFinite(v) ? v : 0);
 
+/** Filled in by runReward when the program ran out of steps on a move. */
+export interface RunStats { overBudget: boolean }
+
 /** Runs the program for one move and returns the reward it earned. */
-export function runReward(program: RewardProgram, m: MoveInfo): number {
+export function runReward(program: RewardProgram, m: MoveInfo, stats?: RunStats): number {
   const g = parseLevel(m.level);
   const vars = new Map<string, number>(); // every variable starts at 0 on every move
   let reward = 0;
@@ -59,8 +64,10 @@ export function runReward(program: RewardProgram, m: MoveInfo): number {
   const dir = Math.sign(g.flag.x - m.after.x) || 1; // "ahead" means toward the flag
 
   const ahead = (thing: Thing, d: number) => {
-    const x = m.after.x + dir * Math.round(d);
-    if (d < 1 || x < 0 || x >= g.width) return false;
+    const tiles = Math.round(d);
+    if (!Number.isFinite(d) || tiles < 1) return false;
+    const x = m.after.x + dir * tiles;
+    if (x < 0 || x >= g.width) return false;
     if (thing === 'pit') return !g.solid[g.height - 1][x];
     return m.after.y < g.height - 1 && isSolid(g, x, m.after.y);
   };
@@ -77,7 +84,7 @@ export function runReward(program: RewardProgram, m: MoveInfo): number {
       case 'distance': return distanceToFlag(m.level, m.after);
       case 'prevDistance': return distanceToFlag(m.level, m.before);
       case 'x': return m.after.x;
-      case 'height': return g.height - 1 - m.after.y; // 0 = standing on the floor row
+      case 'height': return g.height - 2 - m.after.y; // 0 = standing on the floor (the floor row is height - 1)
       case 'step': return m.step;
     }
   };
@@ -110,6 +117,10 @@ export function runReward(program: RewardProgram, m: MoveInfo): number {
           case 'abs': return Math.abs(a);
           case 'neg': return -a;
           case 'round': return Math.round(a);
+          case 'ln': return a <= 0 ? 0 : Math.log(a);
+          case 'log10': return a <= 0 ? 0 : Math.log10(a);
+          case 'exp': return finite(Math.exp(a));
+          case 'pow10': return finite(Math.pow(10, a));
         }
       }
       case 'cmp': {
@@ -151,7 +162,10 @@ export function runReward(program: RewardProgram, m: MoveInfo): number {
         }
         case 'repeat': {
           const n = Math.min(MAX_LOOP, Math.max(0, Math.floor(ev(s.times))));
-          for (let i = 0; i < n; i++) exec(s.body);
+          for (let i = 0; i < n; i++) {
+            if (++ops > MAX_OPS) throw new OutOfOps();
+            exec(s.body);
+          }
           break;
         }
         case 'for': {
@@ -160,6 +174,7 @@ export function runReward(program: RewardProgram, m: MoveInfo): number {
           const by = Math.abs(ev(s.by)) || 1;
           const up = from <= to;
           for (let v = from, i = 0; (up ? v <= to : v >= to) && i < MAX_LOOP; v += up ? by : -by, i++) {
+            if (++ops > MAX_OPS) throw new OutOfOps();
             vars.set(s.name, v);
             exec(s.body);
           }
@@ -173,6 +188,7 @@ export function runReward(program: RewardProgram, m: MoveInfo): number {
     exec(program);
   } catch (err) {
     if (!(err instanceof OutOfOps)) throw err;
+    if (stats) stats.overBudget = true;
   }
   return reward;
 }
@@ -187,19 +203,39 @@ const READING_NAMES: Record<Reading, string> = {
   distance: 'distance', prevDistance: 'distance_before', x: 'x', height: 'height', step: 'step',
 };
 const PREC: Record<string, number> = { or: 1, and: 2, not: 3, cmp: 4, '+': 5, '-': 5, '*': 6, '/': 6, '%': 6, '^': 7 };
+const UNARY = 8; // a leading minus binds tighter than everything but ^
+
+// Names a player's variable can't be shown as, or it would look like the real reward or a sensor.
+const TAKEN = new Set<string>([
+  'reward', 'last_move', 'and', 'or', 'not', 'true', 'false', 'if', 'elif', 'else', 'repeat', 'for', 'pass',
+  ...Object.values(CHECK_NAMES), ...Object.values(READING_NAMES), 'pit_ahead', 'crate_ahead',
+]);
+function varName(name: string): string {
+  const n = name.trim().replace(/\s+/g, '_') || 'variable';
+  return TAKEN.has(n.toLowerCase()) ? `my_${n}` : n;
+}
 
 function exprText(e: Expr, parent = 0): string {
   const wrap = (s: string, p: number) => (p < parent ? `(${s})` : s);
   switch (e.k) {
-    case 'num': return String(e.n);
+    case 'num': return e.n < 0 ? wrap(String(e.n), UNARY) : String(e.n);
     case 'bool': return e.b ? 'true' : 'false';
-    case 'var': return e.name;
+    case 'var': return varName(e.name);
     case 'check': return CHECK_NAMES[e.c];
     case 'read': return READING_NAMES[e.r];
     case 'lastMove': return wrap(`last_move == "${e.a}"`, PREC.cmp);
     case 'ahead': return `${e.thing}_ahead(${exprText(e.dist)})`;
-    case 'math': { const p = PREC[e.op]; return wrap(`${exprText(e.a, p)} ${e.op === '*' ? '×' : e.op === '/' ? '÷' : e.op} ${exprText(e.b, p + 1)}`, p); }
-    case 'fn': return e.op === 'neg' ? `-${exprText(e.a, 8)}` : `${e.op}(${exprText(e.a)})`;
+    case 'math': {
+      const p = PREC[e.op];
+      const sym = e.op === '*' ? '×' : e.op === '/' ? '÷' : e.op;
+      // ^ groups from the right (2 ^ 3 ^ 2 = 2 ^ 9), the others from the left (8 - 3 - 1 = 4)
+      const [pa, pb] = e.op === '^' ? [UNARY + 1, p] : [p, p + 1];
+      return wrap(`${exprText(e.a, pa)} ${sym} ${exprText(e.b, pb)}`, p);
+    }
+    case 'fn':
+      if (e.op === 'neg') return wrap(`-${exprText(e.a, UNARY)}`, UNARY);
+      if (e.op === 'pow10') return wrap(`10 ^ ${exprText(e.a, PREC['^'])}`, PREC['^']);
+      return `${e.op}(${exprText(e.a)})`;
     case 'cmp': return wrap(`${exprText(e.a, PREC.cmp + 1)} ${e.op === '=' ? '==' : e.op} ${exprText(e.b, PREC.cmp + 1)}`, PREC.cmp);
     case 'and': case 'or': return wrap(`${exprText(e.a, PREC[e.k])} ${e.k} ${exprText(e.b, PREC[e.k] + 1)}`, PREC[e.k]);
     case 'not': return wrap(`not ${exprText(e.a, PREC.not)}`, PREC.not);
@@ -210,14 +246,14 @@ function stmtLines(s: Stmt, pad: string): string[] {
   const block = (body: Stmt[]) => (body.length ? body.flatMap((b) => stmtLines(b, pad + '    ')) : [`${pad}    pass`]);
   switch (s.k) {
     case 'reward': return [`${pad}reward ${s.mode === 'set' ? '=' : '+='} ${exprText(s.e)}`];
-    case 'setVar': return [`${pad}${s.name} = ${exprText(s.e)}`];
-    case 'changeVar': return [`${pad}${s.name} += ${exprText(s.e)}`];
+    case 'setVar': return [`${pad}${varName(s.name)} = ${exprText(s.e)}`];
+    case 'changeVar': return [`${pad}${varName(s.name)} += ${exprText(s.e)}`];
     case 'if': return [
       ...s.branches.flatMap((b, i) => [`${pad}${i === 0 ? 'if' : 'elif'} ${exprText(b.cond)}:`, ...block(b.body)]),
       ...(s.otherwise ? [`${pad}else:`, ...block(s.otherwise)] : []),
     ];
     case 'repeat': return [`${pad}repeat ${exprText(s.times)} times:`, ...block(s.body)];
-    case 'for': return [`${pad}for ${s.name} from ${exprText(s.from)} to ${exprText(s.to)} by ${exprText(s.by)}:`, ...block(s.body)];
+    case 'for': return [`${pad}for ${varName(s.name)} from ${exprText(s.from)} to ${exprText(s.to)} by ${exprText(s.by)}:`, ...block(s.body)];
   }
 }
 

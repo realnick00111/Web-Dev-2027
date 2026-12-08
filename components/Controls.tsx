@@ -17,6 +17,7 @@ interface Props {
   onRun: () => void;
   onFast: () => void;
   onReset: () => void;
+  onSkip: () => void;
   sliders: SliderKey[];
   values: SliderValues;
   onSlider: (k: SliderKey, v: number) => void;
@@ -30,7 +31,8 @@ export default function Controls(p: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={p.onRun} disabled={p.busy} className="btn-go">Run a generation</button>
         <button onClick={p.onFast} disabled={p.busy} className="btn-dark">Fast-forward 10</button>
-        <button onClick={p.onReset} disabled={p.busy} className="btn-plain">Reset</button>
+        {p.busy && <button onClick={p.onSkip} className="btn-plain">Skip replay</button>}
+        <button onClick={p.onReset} className="btn-plain">Reset</button>
         <p className="ml-auto text-lg">
           Generation <b className="tabular-nums" data-testid="gen-counter">{p.generation}</b>
           {p.cleared && <span className="ml-3 rounded bg-grass px-2 py-0.5 text-sm font-bold text-white">Cleared</span>}
@@ -58,7 +60,6 @@ export default function Controls(p: Props) {
                   max={s.max}
                   step={s.step}
                   value={p.values[k]}
-                  disabled={p.busy}
                   onChange={(e) => p.onSlider(k, Number(e.target.value))}
                 />
                 <span className="text-muted">{s.help}</span>

@@ -165,7 +165,10 @@ export interface BlockLike {
 }
 
 const ARITH: Record<string, Extract<Expr, { k: 'math' }>['op']> = { ADD: '+', MINUS: '-', MULTIPLY: '*', DIVIDE: '/', POWER: '^' };
-const SINGLE: Record<string, Extract<Expr, { k: 'fn' }>['op']> = { ROOT: 'sqrt', ABS: 'abs', NEG: 'neg' };
+// Every option in Blockly's math_single dropdown.
+const SINGLE: Record<string, Extract<Expr, { k: 'fn' }>['op']> = {
+  ROOT: 'sqrt', ABS: 'abs', NEG: 'neg', LN: 'ln', LOG10: 'log10', EXP: 'exp', POW10: 'pow10',
+};
 const CMP: Record<string, Extract<Expr, { k: 'cmp' }>['op']> = { EQ: '=', NEQ: '!=', LT: '<', LTE: '<=', GT: '>', GTE: '>=' };
 
 const ZERO: Expr = { k: 'num', n: 0 };
@@ -187,7 +190,7 @@ function expr(b: BlockLike | null, empty: Expr = ZERO): Expr {
     case 'math_modulo': return { k: 'math', op: '%', a: sub('DIVIDEND'), b: sub('DIVISOR') };
     case 'math_single': {
       const op = SINGLE[String(b.getFieldValue('OP'))];
-      return op ? { k: 'fn', op, a: sub('NUM') } : sub('NUM'); // other functions aren't in our toolbox
+      return op ? { k: 'fn', op, a: sub('NUM') } : sub('NUM');
     }
     case 'logic_compare': return { k: 'cmp', op: CMP[String(b.getFieldValue('OP'))] ?? '=', a: sub('A'), b: sub('B') };
     case 'logic_operation': return { k: b.getFieldValue('OP') === 'OR' ? 'or' : 'and', a: sub('A', FALSE), b: sub('B', FALSE) };

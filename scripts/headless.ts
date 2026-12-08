@@ -1,7 +1,7 @@
 // Headless check (Integration 1): train each level with no graphics and report
 // how many generations it takes to clear. Run with: npm run test:sim
 import { LEVELS } from '../levels';
-import { createTrainer, DEFAULT_Q, runReward, type Check, type Expr, type Level, type RewardProgram, type Stmt } from '../lib/sim/trainer';
+import { createTrainer, DEFAULT_Q, MAX_OPS, programText, runReward, type Check, type Expr, type Level, type RewardProgram, type Stmt } from '../lib/sim/trainer';
 import { startState } from '../lib/sim/level';
 import { step } from '../lib/sim/physics';
 
@@ -63,6 +63,38 @@ const expect = (ok: boolean, what: string) => { if (!ok) { failed = true; consol
   expect(run([{ k: 'repeat', times: n(1e9), body: [{ k: 'reward', mode: 'change', e: n(1) }] }]) === 100, 'loops stop at 100');
   expect(run([{ k: 'reward', mode: 'set', e: { k: 'math', op: '/', a: n(1), b: n(0) } }]) === 0, 'divide by zero gives 0');
   expect(run([{ k: 'reward', mode: 'set', e: { k: 'math', op: '^', a: n(2), b: n(3) } }]) === 8, '2 ^ 3 = 8');
+
+  const set = (e: Expr): RewardProgram => [{ k: 'reward', mode: 'set', e }];
+  // every math_single option does something
+  expect(Math.abs(run(set({ k: 'fn', op: 'ln', a: n(Math.E) })) - 1) < 1e-9, 'ln(e) = 1');
+  expect(run(set({ k: 'fn', op: 'log10', a: n(100) })) === 2, 'log10(100) = 2');
+  expect(run(set({ k: 'fn', op: 'pow10', a: n(2) })) === 100, '10 ^ 2 = 100');
+  expect(run(set({ k: 'fn', op: 'exp', a: n(0) })) === 1, 'e ^ 0 = 1');
+  expect(run(set({ k: 'fn', op: 'ln', a: n(-1) })) === 0, 'ln of a negative gives 0');
+  // standing on the floor is height 0
+  const still = step(level, before, 'wait');
+  expect(runReward(set({ k: 'read', r: 'height' }), { level, before, after: still.next, action: 'wait', events: still.events, step: 1 }) === 0, 'height on the floor = 0');
+  // the ahead sensor ignores broken distances and rounds the same way it checks
+  const nan: Expr = { k: 'math', op: '-', a: { k: 'math', op: '*', a: n(1e200), b: n(1e200) }, b: { k: 'math', op: '*', a: n(1e200), b: n(1e200) } };
+  expect(run(set({ k: 'ahead', thing: 'pit', dist: nan })) === 0, 'pit ahead(NaN) is false');
+  const at7 = { ...before, x: 7 };
+  const near = (d: number) => runReward(set({ k: 'ahead', thing: 'pit', dist: n(d) }), { level, before: at7, after: at7, action: 'wait', events: [], step: 1 });
+  expect(near(1) === 1 && near(0.5) === 1 && near(0.4) === 0, 'pit ahead rounds 0.5 to 1 tile and 0.4 to 0 tiles');
+  // nested loops stop at the step limit, report it, and can't run away
+  const stats = { overBudget: false };
+  const loopy: RewardProgram = [{ k: 'repeat', times: n(100), body: [{ k: 'repeat', times: n(100), body: [{ k: 'for', name: 'i', from: n(1), to: n(100), by: n(1), body: [] }] }] }];
+  const t0 = Date.now();
+  for (let i = 0; i < 1000; i++) runReward(loopy, { level, before, after: next, action: 'right', events, step: 1 }, stats);
+  expect(stats.overBudget, 'nested loops report hitting the limit');
+  expect(Date.now() - t0 < 2000, `1000 moves of nested loops finish quickly (took ${Date.now() - t0} ms, limit ${MAX_OPS} steps a move)`);
+  // the code view keeps the brackets that change the answer
+  const line2 = (p: RewardProgram) => programText(p).split(/\r?\n/)[1];
+  const txt = (e: Expr) => line2(set(e));
+  expect(txt({ k: 'math', op: '^', a: { k: 'math', op: '^', a: n(2), b: n(3) }, b: n(2) }) === 'reward = (2 ^ 3) ^ 2', '(2 ^ 3) ^ 2 keeps its brackets');
+  expect(txt({ k: 'math', op: '^', a: n(2), b: { k: 'math', op: '^', a: n(3), b: n(2) } }) === 'reward = 2 ^ 3 ^ 2', '2 ^ (3 ^ 2) needs none');
+  expect(txt({ k: 'math', op: '^', a: n(-2), b: n(2) }) === 'reward = (-2) ^ 2', '(-2) ^ 2 keeps its brackets');
+  expect(txt({ k: 'math', op: '-', a: n(8), b: { k: 'math', op: '-', a: n(3), b: n(1) } }) === 'reward = 8 - (3 - 1)', '8 - (3 - 1) keeps its brackets');
+  expect(line2([{ k: 'setVar', name: 'reward', e: n(5) }]) === 'my_reward = 5', 'a variable named reward is shown as my_reward');
 }
 
 for (const level of LEVELS) {

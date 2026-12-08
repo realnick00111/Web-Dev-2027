@@ -9,11 +9,12 @@ import LessonCard from './LessonCard';
 import QHeatmap from './QHeatmap';
 import RewardChart, { type ChartPoint } from './RewardChart';
 import { LESSONS, SETUPS } from '@/content/lessons';
-import { getBest, saveClear, starsFor } from '@/lib/progress';
-import { programText, type RewardProgram } from '@/lib/sim/program';
+import { firstVisit, getBest, PROGRESS_EVENT, saveClear, starsFor, type ProgressDetail } from '@/lib/progress';
+import { MAX_OPS, programText, type RewardProgram } from '@/lib/sim/program';
 import { createTrainer, DEFAULT_GA, DEFAULT_Q } from '@/lib/sim/trainer';
 import type { GenerationResult, Level, Trainer, TrainerConfig } from '@/lib/sim/types';
 import { LEVELS } from '@/levels';
+import { useDialog } from './useDialog';
 
 const BlockEditor = dynamic(() => import('./BlockEditor'), {
   ssr: false,
@@ -35,7 +36,7 @@ export default function Game({ level }: { level: Level }) {
     population: level.population,
   });
   const [speed, setSpeed] = useState(60);
-  const [showLesson, setShowLesson] = useState(true);
+  const [showLesson, setShowLesson] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<GenerationResult | null>(null);
   const [history, setHistory] = useState<ChartPoint[]>([]);
@@ -45,10 +46,25 @@ export default function Game({ level }: { level: Level }) {
   const [newBest, setNewBest] = useState(false);
   const [best, setBest] = useState<number | null>(null);
   const [blocksResetKey, setBlocksResetKey] = useState(0);
+  const [overBudget, setOverBudget] = useState(false);
+  const [skipKey, setSkipKey] = useState(0);
   const pendingClear = useRef(false);
   const trainerRef = useRef<Trainer | null>(null);
 
-  useEffect(() => setBest(getBest(level.id)), [level.id]);
+  useEffect(() => {
+    setBest(getBest(level.id));
+    if (firstVisit(level.id)) setShowLesson(true); // the lesson opens by itself only the first time
+  }, [level.id]);
+
+  // Keep the best score in step with the level tabs, and reset the blocks when all progress is cleared.
+  useEffect(() => {
+    const onProgress = (e: Event) => {
+      setBest(getBest(level.id));
+      if ((e as CustomEvent<ProgressDetail>).detail?.cleared) setBlocksResetKey((k) => k + 1);
+    };
+    window.addEventListener(PROGRESS_EVENT, onProgress);
+    return () => window.removeEventListener(PROGRESS_EVENT, onProgress);
+  }, [level.id]);
 
   const config: TrainerConfig = useMemo(
     () => ({ method: 'q', program, alpha: sliders.alpha, gamma: DEFAULT_Q.gamma, epsDecay: sliders.epsDecay }),
@@ -65,6 +81,7 @@ export default function Game({ level }: { level: Level }) {
   const finish = (results: GenerationResult[]) => {
     const t = trainer();
     setHistory((h) => [...h, ...results.map(record)]);
+    setOverBudget(results.some((r) => r.overBudget));
     if (t.qTableSnapshot) setQTable(t.qTableSnapshot());
     const firstClear = clearedAt === null ? results.find((r) => r.cleared) : undefined;
     if (firstClear) {
@@ -103,6 +120,7 @@ export default function Game({ level }: { level: Level }) {
     setClearedAt(null);
     setShowClear(false);
     setBusy(false);
+    setOverBudget(false);
     pendingClear.current = false;
   };
 
@@ -138,7 +156,7 @@ export default function Game({ level }: { level: Level }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section>
-          <GameCanvas level={level} result={result} tickMs={speed} onDone={onReplayDone} />
+          <GameCanvas level={level} result={result} tickMs={speed} skip={skipKey} onDone={onReplayDone} />
           <p className="mt-2 text-sm text-muted">
             Each colored square is one character from this generation (some of their moves are random while they explore). Red ones fell in a pit.
             The <span className="font-bold text-flagrun">orange dashed line</span> is the test run with no randomness. If it reaches the flag, you&apos;ve cleared the level.
@@ -151,6 +169,7 @@ export default function Game({ level }: { level: Level }) {
               onRun={run}
               onFast={fastForward}
               onReset={reset}
+              onSkip={() => setSkipKey((k) => k + 1)}
               sliders={setup.sliders}
               values={sliders}
               onSlider={onSlider}
@@ -197,6 +216,12 @@ export default function Game({ level }: { level: Level }) {
                 Your program doesn&apos;t change the reward yet, so the AI has nothing to aim for.
               </p>
             )}
+            {overBudget && (
+              <p className="mt-3 rounded-md border border-line bg-white px-3 py-2 text-sm">
+                On some moves your program ran more than {MAX_OPS.toLocaleString('en-US')} steps, so it stopped early and the blocks after that point
+                didn&apos;t run. Try smaller loops.
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -204,28 +229,55 @@ export default function Game({ level }: { level: Level }) {
       {showLesson && <LessonCard lesson={lesson} onClose={() => setShowLesson(false)} />}
 
       {showClear && clearedAt !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="clear-title" className="w-full max-w-sm overflow-hidden rounded-lg bg-white text-center shadow-2xl">
-            <div className="border-b-[6px] border-grass bg-sky px-6 pb-4 pt-6">
-              <p className="text-5xl leading-none text-star">{'★'.repeat(stars)}<span className="text-ink/15">{'★'.repeat(3 - stars)}</span></p>
-            </div>
-            <div className="px-6 pb-6 pt-4">
-              <h2 id="clear-title" className="font-pixel text-2xl font-bold">Cleared in {plural(clearedAt)}!</h2>
-              {newBest && <p className="mt-1 font-bold text-grass-dark">That&apos;s a new best.</p>}
-              {level.par && (
-                <p className="mt-2 text-sm text-muted">
-                  You get 3 stars for {level.par.three} or fewer generations and 2 stars for {level.par.two} or fewer.
-                </p>
-              )}
-              <div className="mt-5 flex flex-col gap-2">
-                {nextLevel && <Link href={`/play/${nextLevel.id}`} className="btn-go">On to level {nextLevel.id}</Link>}
-                <button onClick={reset} className={nextLevel ? 'btn-plain' : 'btn-go'}>Try for fewer generations</button>
-                <button onClick={() => setShowClear(false)} className="mt-1 text-sm text-muted underline underline-offset-2 hover:text-ink">Keep watching</button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ClearDialog
+          generations={clearedAt}
+          stars={stars}
+          newBest={newBest}
+          par={level.par}
+          nextLevelId={nextLevel?.id}
+          onRetry={reset}
+          onClose={() => setShowClear(false)}
+        />
       )}
     </main>
+  );
+}
+
+interface ClearProps {
+  generations: number;
+  stars: number;
+  newBest: boolean;
+  par?: Level['par'];
+  nextLevelId?: number;
+  onRetry: () => void;
+  onClose: () => void;
+}
+
+function ClearDialog({ generations, stars, newBest, par, nextLevelId, onRetry, onClose }: ClearProps) {
+  const ref = useDialog<HTMLDivElement>(onClose);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="clear-title" className="w-full max-w-sm overflow-hidden rounded-lg bg-white text-center shadow-2xl">
+        <div className="border-b-[6px] border-grass bg-sky px-6 pb-4 pt-6">
+          <p className="text-5xl leading-none text-star" role="img" aria-label={`${stars} of 3 stars`}>
+            {'★'.repeat(stars)}<span className="text-ink/15">{'★'.repeat(3 - stars)}</span>
+          </p>
+        </div>
+        <div className="px-6 pb-6 pt-4">
+          <h2 id="clear-title" className="font-pixel text-2xl font-bold">Cleared in {generations} generation{generations === 1 ? '' : 's'}!</h2>
+          {newBest && <p className="mt-1 font-bold text-grass-dark">That&apos;s a new best.</p>}
+          {par && (
+            <p className="mt-2 text-sm text-muted">
+              You get 3 stars for {par.three} or fewer generations and 2 stars for {par.two} or fewer.
+            </p>
+          )}
+          <div className="mt-5 flex flex-col gap-2">
+            {nextLevelId && <Link href={`/play/${nextLevelId}`} className="btn-go" data-autofocus>On to level {nextLevelId}</Link>}
+            <button onClick={onRetry} className={nextLevelId ? 'btn-plain' : 'btn-go'} data-autofocus={nextLevelId ? undefined : true}>Try for fewer generations</button>
+            <button onClick={onClose} className="mt-1 text-sm text-muted underline underline-offset-2 hover:text-ink">Keep watching</button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

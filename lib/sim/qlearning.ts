@@ -1,6 +1,6 @@
 import { startState } from './level';
 import { step } from './physics';
-import { runReward } from './program';
+import { runReward, type RunStats } from './program';
 import { createRng, type Rng } from './rng';
 import { ACTIONS, type CharState, type GenerationResult, type Level, type QConfig, type Trainer } from './types';
 
@@ -65,6 +65,7 @@ export function createQTrainer(level: Level, initial: QConfig): Trainer {
       let states = Array.from({ length: n }, () => startState(level));
       const scores = new Array(n).fill(0);
       const frames: CharState[][] = [states];
+      const stats: RunStats = { overBudget: false };
 
       for (let t = 0; t < level.maxSteps && states.some((s) => !s.done); t++) {
         states = states.map((s, i) => {
@@ -72,7 +73,7 @@ export function createQTrainer(level: Level, initial: QConfig): Trainer {
           const q = getQ(stateKey(s));
           const a = rng.next() < eps ? rng.int(ACTIONS.length) : argmax(q, rng);
           const { next, events } = step(level, s, ACTIONS[a]);
-          const r = runReward(config.program, { level, before: s, after: next, action: ACTIONS[a], events, step: t + 1 });
+          const r = runReward(config.program, { level, before: s, after: next, action: ACTIONS[a], events, step: t + 1 }, stats);
           scores[i] += r;
           const future = next.done ? 0 : Math.max(...getQ(stateKey(next)));
           // Q[s][a] += α * (reward + γ * max(Q[s']) - Q[s][a])   (one shared table, updated every tick)
@@ -92,6 +93,7 @@ export function createQTrainer(level: Level, initial: QConfig): Trainer {
         bestScore: Math.max(...scores),
         testRun: test.path,
         cleared: test.cleared,
+        overBudget: stats.overBudget,
       };
     },
   };

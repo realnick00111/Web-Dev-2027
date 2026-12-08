@@ -11,15 +11,23 @@ interface Props {
   result: GenerationResult | null;
   /** Milliseconds per tick during replay. */
   tickMs: number;
+  /** Bump this to jump to the end of the current replay. */
+  skip?: number;
   onDone?: () => void;
 }
 
 const hue = (i: number) => (i * 137) % 360;
 
-export default function GameCanvas({ level, result, tickMs, onDone }: Props) {
+export default function GameCanvas({ level, result, tickMs, skip = 0, onDone }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
+  const skipRef = useRef(false);
+  const firstSkip = useRef(skip);
+
+  useEffect(() => {
+    if (skip !== firstSkip.current) skipRef.current = true;
+  }, [skip]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -159,12 +167,18 @@ export default function GameCanvas({ level, result, tickMs, onDone }: Props) {
     const frames = result.frames;
     const last = frames.length - 1;
     const tickMsSafe = Math.max(1, tickMs);
+    skipRef.current = false; // a new replay starts from the beginning
     let raf = 0;
     let startT: number | null = null;
     let finished = false;
 
     const render = (now: number) => {
       if (startT === null) startT = now;
+      if (skipRef.current) {
+        // Move the clock so this frame is the end of the replay, with the whole test run drawn.
+        skipRef.current = false;
+        startT = now - (last + result.testRun.length / 1.5 + 1) * tickMsSafe;
+      }
       const t = (now - startT) / tickMsSafe; // fractional tick
       const i = Math.min(Math.floor(t), last);
       const f = Math.min(t - i, 1);

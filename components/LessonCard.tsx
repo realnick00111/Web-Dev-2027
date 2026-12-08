@@ -1,11 +1,14 @@
 'use client';
 
 import type { Lesson } from '@/content/lessons';
+import { useDialog } from './useDialog';
 
 export default function LessonCard({ lesson, onClose }: { lesson: Lesson; onClose: () => void }) {
+  const ref = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4" onClick={onClose}>
       <div
+        ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby="lesson-title"
@@ -32,7 +35,7 @@ export default function LessonCard({ lesson, onClose }: { lesson: Lesson; onClos
               {lesson.deeper.map((p, i) => <p key={i}>{p}</p>)}
             </div>
           </details>
-          <button onClick={onClose} className="btn-go mt-6 w-full" autoFocus>
+          <button onClick={onClose} className="btn-go mt-6 w-full" data-autofocus>
             Start training
           </button>
         </div>

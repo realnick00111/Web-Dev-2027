@@ -31,6 +31,8 @@ export interface GenerationResult {
   bestScore: number;
   testRun: CharState[]; // path of the test run with no randomness
   cleared: boolean;
+  /** True if the reward program ran out of steps on at least one move (Q-learning only). */
+  overBudget?: boolean;
 }
 
 export interface QConfig {
