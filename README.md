@@ -1,6 +1,6 @@
 # Train the Jumpers
 
-TSA High School Webmaster 2026 project draft. Players don't beat the platformer: they **train AI characters** to beat it, by building a reward program out of blocks: if / else if / else, loops, math, variables and sensors. The program runs after every move and decides what that move earned (Q-learning, levels 1 and 2). Score = how few generations it takes to clear the level.
+TSA High School Webmaster 2026 project draft. Players don't beat the platformer: they **train AI characters** to beat it, by building a reward program out of blocks: if / else if / else, loops, math, variables and sensors. The program runs after every move and decides what that move earned (Q-learning, levels 1 to 3). Score = how few generations it takes to clear the level.
 
 See `../PLAN.md` for the full plan.
 
@@ -41,6 +41,7 @@ Test programs live in `scripts/headless.ts`.
 |---|---|---|---|---|
 | 1 First Steps | 72 gens | 2 gens | 2 gens | 2 gens |
 | 2 Mind the Gap | not cleared in 100 | 8 gens | 8 gens | not cleared in 100 (reward hacking) |
+| 3 Look Before You Leap | not cleared in 100 | 24 gens | 24 gens | not cleared in 100 (reward hacking) |
 
 ## Look and feel
 
@@ -48,4 +49,4 @@ Colors come from the game itself (dirt, grass, sky, the blue jumpers, the orange
 
 ## Not in the draft yet
 
-Supabase login / leaderboards / server score checking, text-code mode, art and sound, mobile layout, more levels.
+Supabase login / leaderboards / server score checking, text-code mode, art and sound, mobile layout.

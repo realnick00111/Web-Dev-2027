@@ -49,6 +49,15 @@ export const SETUPS: Record<number, LevelSetup> = {
     starting: FLAG_ONLY,
     sliders: ['alpha', 'epsDecay'],
   },
+  3: {
+    sensors: {
+      checks: ['reachFlag', 'fellInPit', 'closer', 'farther', 'hitWall', 'onGround'],
+      readings: ['distance', 'prevDistance', 'x', 'height', 'step'],
+      ahead: ['pit', 'crate'],
+    },
+    starting: FLAG_ONLY,
+    sliders: ['alpha', 'epsDecay'],
+  },
 };
 
 export const LESSONS: Record<number, Lesson> = {
@@ -91,6 +100,25 @@ export const LESSONS: Record<number, Lesson> = {
       'Try a loop that gives a bonus for jumping when a pit is 1 or 2 tiles ahead. Sounds smart, right? Watch what happens: they learn to hop in place in front of the pit to farm the bonus. That\'s called reward hacking.',
       'Rewards for getting closer, a penalty for falling and +100 at the flag clear this level in about 8 generations.',
       'Try ε decay closer to 0.95 if they give up exploring too soon.',
+    ],
+  },
+  3: {
+    title: 'Level 3: Look Before You Leap',
+    idea: 'Putting it all together',
+    body: [
+      'No new blocks this time. The level is longer, it has seven pits, and two of them come right after a stack of crates, so a jump at the wrong moment lands in the hole.',
+      'Every pit is one more place where a random move ends the run. The characters need a reward program that pulls them forward and makes falling hurt.',
+      'The program that cleared level 2 will clear this one too, just slower. Getting 3 stars takes a sharper program or better settings.',
+    ],
+    deeper: [
+      'The further the flag is, the less likely a random character ever reaches it. That is why a reward that only comes at the end (a sparse reward) gets harder to learn from as levels get longer.',
+      'Small rewards along the way (shaping) give the AI something to learn from on every move. The catch is that the AI chases whatever you reward, so shaping rewards have to point at what you actually want.',
+    ],
+    tips: [
+      'Start from the program that cleared level 2 and see how many generations it takes here.',
+      'A bigger pit penalty, or a small penalty for bumping into crates, changes what the characters care about. Try one change at a time.',
+      'Exploring for fewer generations (a lower ε decay) can help once the reward program is good, because the characters stop taking random steps into pits sooner.',
+      'The jump bonus from level 2 still gets hacked here. Watch for characters hopping in place.',
     ],
   },
 };

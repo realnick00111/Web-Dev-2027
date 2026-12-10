@@ -109,7 +109,7 @@ for (const level of LEVELS) {
     const first = generationsToClear(level, program);
     const second = generationsToClear(level, program);
     expect(first === second, `${name} is not deterministic: ${first} vs ${second}`);
-    console.log(`L${level.id} ${level.name.padEnd(14)} ${name.padEnd(8)} → ${first === null ? `not cleared in ${MAX_GENERATIONS}` : `cleared in ${first} generations`}`);
+    console.log(`L${level.id} ${level.name.padEnd(21)} ${name.padEnd(8)} → ${first === null ? `not cleared in ${MAX_GENERATIONS}` : `cleared in ${first} generations`}`);
     if (MUST_CLEAR.includes(name)) expect(first !== null, `${name} should clear level ${level.id}`);
   }
 }
