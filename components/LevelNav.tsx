@@ -36,6 +36,7 @@ export default function LevelNav() {
         );
       })}
       <Link href="/learn" className={tabClass(path.endsWith('/learn'))}>Glossary</Link>
+      <Link href="/references" className={tabClass(path.endsWith('/references'))}>References</Link>
     </nav>
   );
 }
