@@ -6,10 +6,7 @@ See `../PLAN.md` for the full plan.
 
 ## Live site
 
-- https://realnick00111.github.io/Web-Dev-2027/draft2/ is this version (built from `main`).
-- https://realnick00111.github.io/Web-Dev-2027/draft1/ is the first draft (built from the `draft1` tag), with the simpler "when this happens, give points" blocks.
-
-The GitHub Pages workflow builds both on every push to `main`.
+https://realnick00111.github.io/Web-Dev-2027/ is built from `main`. The GitHub Pages workflow deploys it on every push to `main`.
 
 ## Run it
 

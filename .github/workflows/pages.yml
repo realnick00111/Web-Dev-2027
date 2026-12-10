@@ -1,8 +1,5 @@
 name: Deploy to GitHub Pages
 
-# The site has one folder per draft:
-#   /draft1/  built from the "draft1" tag
-#   /draft2/  built from main
 on:
   push:
     branches: [main]
@@ -24,30 +21,19 @@ jobs:
       NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: draft2
-      - uses: actions/checkout@v4
-        with:
-          ref: draft1
-          path: draft1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: draft*/package-lock.json
-      - name: Build both drafts
+      - name: Build
         run: |
-          mkdir site
-          for d in draft1 draft2; do
-            # draft1 still downloads its fonts from Google, which sometimes fails, so the build gets one retry.
-            (cd $d && npm ci && npm run test:sim && export PAGES_BASE_PATH=/${{ github.event.repository.name }}/$d && (npm run build || (sleep 20 && npm run build)))
-            cp -r $d/out site/$d
-          done
-          cp draft2/deploy/index.html site/index.html
-          touch site/.nojekyll
+          npm ci
+          npm run test:sim
+          PAGES_BASE_PATH=/${{ github.event.repository.name }} npm run build
+          touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: out
 
   deploy:
     needs: build
