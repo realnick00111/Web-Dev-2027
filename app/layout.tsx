@@ -41,7 +41,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </header>
         <div className="flex-1">{children}</div>
         <footer className="mx-auto w-full max-w-7xl px-4 pb-6 pt-10 text-sm text-muted">
-          Made for TSA High School Webmaster 2026-27. Your best scores are saved in this browser only.{' '}
           <ClearProgress />
         </footer>
       </body>
