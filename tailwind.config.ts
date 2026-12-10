@@ -1,7 +1,5 @@
 import type { Config } from 'tailwindcss';
 
-// Colors are taken from the game world: dirt and grass from the ground tiles,
-// sky from the level background, blue from the jumpers, orange from the test run.
 const config: Config = {
   content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
   theme: {

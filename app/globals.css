@@ -3,7 +3,6 @@
 @tailwind utilities;
 
 @layer components {
-  /* Chunky game-style buttons: a darker bottom edge that squashes when pressed. */
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-md border-b-4 px-4 py-2 font-bold transition-[transform,border-width] active:translate-y-[2px] active:border-b-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0 disabled:active:border-b-4;
   }
@@ -15,6 +14,5 @@
 
 input[type='range'] { accent-color: #2f63c9; }
 
-/* Tailwind's reset gives every <svg> display:block, which beats the display="none"
-   attribute Blockly uses to hide things like the toolbox flyout's scrollbar. */
+/* Tailwind's reset makes every svg display:block, which un-hides Blockly's hidden parts. */
 .injectionDiv svg[display='none'] { display: none; }

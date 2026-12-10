@@ -1,5 +1,4 @@
-// There's no landing page: the site opens straight into Level 1.
-// A meta refresh works on GitHub Pages, which can't do server redirects.
+// GitHub Pages can't redirect on the server, so this uses a meta refresh.
 const target = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/play/1/`;
 
 export default function Root() {

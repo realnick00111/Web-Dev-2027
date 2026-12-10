@@ -15,7 +15,7 @@ export default function RewardChart({ data, label }: { data: ChartPoint[]; label
           <CartesianGrid strokeDasharray="3 3" stroke="#ece5d8" />
           <XAxis dataKey="generation" tick={{ fontSize: 11 }} label={{ value: 'generation', position: 'insideBottomRight', offset: -2, fontSize: 11 }} />
           <YAxis tick={{ fontSize: 11 }} />
-          <Tooltip formatter={(v: number) => v.toFixed(1)} />
+          <Tooltip formatter={(value: number) => value.toFixed(1)} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Line type="monotone" dataKey="avg" name={`average ${label.toLowerCase()}`} stroke="#2f63c9" dot={false} strokeWidth={2} isAnimationActive={false} />
           <Line type="monotone" dataKey="best" name={`best ${label.toLowerCase()}`} stroke="#e8742a" dot={false} strokeWidth={2} isAnimationActive={false} />

@@ -5,37 +5,37 @@ import { ACTIONS, type CharState, type FitnessRule, type GAConfig, type Generati
 
 export const ELITE = 4;
 
-type Genome = number[]; // one action index per tick
+type Genome = number[]; // one action per tick
 
 interface Played { path: CharState[]; reachedFlag: boolean; fellInPit: boolean; stepsUsed: number; distance: number }
 
 export function play(level: Level, genome: Genome): Played {
-  let s = startState(level);
-  const startDist = distanceToFlag(level, s);
-  const path = [s];
+  let state = startState(level);
+  const startDistance = distanceToFlag(level, state);
+  const path = [state];
   let reachedFlag = false;
   let fellInPit = false;
-  let t = 0;
-  for (; t < genome.length && !s.done; t++) {
-    const { next, events } = step(level, s, ACTIONS[genome[t]]);
-    s = next;
-    path.push(s);
+  let tick = 0;
+  for (; tick < genome.length && !state.done; tick++) {
+    const { next, events } = step(level, state, ACTIONS[genome[tick]]);
+    state = next;
+    path.push(state);
     if (events.includes('reachFlag')) reachedFlag = true;
     if (events.includes('fellInPit')) fellInPit = true;
   }
-  return { path, reachedFlag, fellInPit, stepsUsed: t, distance: startDist - distanceToFlag(level, s) };
+  return { path, reachedFlag, fellInPit, stepsUsed: tick, distance: startDistance - distanceToFlag(level, state) };
 }
 
-export function fitness(p: Played, rules: FitnessRule[]): number {
-  let f = 0;
-  for (const r of rules) {
-    const m = r.measure === 'distance' ? p.distance
-      : r.measure === 'reachedFlag' ? (p.reachedFlag ? 1 : 0)
-      : r.measure === 'fellInPit' ? (p.fellInPit ? 1 : 0)
-      : p.stepsUsed;
-    f += m * r.weight;
+export function fitness(played: Played, rules: FitnessRule[]): number {
+  let total = 0;
+  for (const rule of rules) {
+    const value = rule.measure === 'distance' ? played.distance
+      : rule.measure === 'reachedFlag' ? (played.reachedFlag ? 1 : 0)
+      : rule.measure === 'fellInPit' ? (played.fellInPit ? 1 : 0)
+      : played.stepsUsed;
+    total += value * rule.weight;
   }
-  return f;
+  return total;
 }
 
 export function createGATrainer(level: Level, initial: GAConfig): Trainer {
@@ -45,26 +45,26 @@ export function createGATrainer(level: Level, initial: GAConfig): Trainer {
   let ranked: { genome: Genome; fit: number }[] = [];
   let generation = 0;
 
-  const popSize = () => Math.max(ELITE + 2, config.population);
+  const populationSize = () => Math.max(ELITE + 2, config.population);
   const randomGenome = (): Genome => Array.from({ length: level.maxSteps }, () => rng.int(ACTIONS.length));
 
   function breed(): Genome[] {
-    const next: Genome[] = ranked.slice(0, ELITE).map((r) => [...r.genome]); // elite, unchanged
-    const parents = ranked.slice(0, Math.max(2, Math.ceil(ranked.length / 2))); // top half
-    while (next.length < popSize()) {
-      const a = parents[rng.int(parents.length)].genome;
-      const b = parents[rng.int(parents.length)].genome;
-      const cut = rng.int(a.length);
-      const child = [...a.slice(0, cut), ...b.slice(cut)]; // single-point crossover
-      for (let i = 0; i < child.length; i++) if (rng.next() < config.mutationRate) child[i] = rng.int(ACTIONS.length);
-      next.push(child);
+    const children: Genome[] = ranked.slice(0, ELITE).map((entry) => [...entry.genome]);
+    const parents = ranked.slice(0, Math.max(2, Math.ceil(ranked.length / 2)));
+    while (children.length < populationSize()) {
+      const mother = parents[rng.int(parents.length)].genome;
+      const father = parents[rng.int(parents.length)].genome;
+      const cut = rng.int(mother.length);
+      const child = [...mother.slice(0, cut), ...father.slice(cut)];
+      for (let tick = 0; tick < child.length; tick++) if (rng.next() < config.mutationRate) child[tick] = rng.int(ACTIONS.length);
+      children.push(child);
     }
-    return next;
+    return children;
   }
 
   return {
     get generation() { return generation; },
-    updateConfig(c) { if (c.method === 'ga') config = c; },
+    updateConfig(newConfig) { if (newConfig.method === 'ga') config = newConfig; },
     reset() {
       rng = createRng(level.seed);
       population = [];
@@ -72,26 +72,26 @@ export function createGATrainer(level: Level, initial: GAConfig): Trainer {
       generation = 0;
     },
     runGeneration(): GenerationResult {
-      population = generation === 0 ? Array.from({ length: popSize() }, randomGenome) : breed();
+      population = generation === 0 ? Array.from({ length: populationSize() }, randomGenome) : breed();
 
-      const played = population.map((g) => play(level, g));
-      const scores = played.map((p) => fitness(p, config.rules));
-      // Ties keep the earlier index, so elites stay on top deterministically.
+      const played = population.map((genome) => play(level, genome));
+      const scores = played.map((run) => fitness(run, config.rules));
+      // Ties keep the earlier one, so the elite stay on top the same way every time.
       ranked = population
-        .map((genome, i) => ({ genome, fit: scores[i], i }))
-        .sort((x, y) => y.fit - x.fit || x.i - y.i);
+        .map((genome, index) => ({ genome, fit: scores[index], index }))
+        .sort((first, second) => second.fit - first.fit || first.index - second.index);
 
-      const maxLen = Math.max(...played.map((p) => p.path.length));
+      const longest = Math.max(...played.map((run) => run.path.length));
       const frames: CharState[][] = [];
-      for (let t = 0; t < maxLen; t++) frames.push(played.map((p) => p.path[Math.min(t, p.path.length - 1)]));
+      for (let tick = 0; tick < longest; tick++) frames.push(played.map((run) => run.path[Math.min(tick, run.path.length - 1)]));
 
       generation += 1;
-      const best = play(level, ranked[0].genome); // test run: best genome so far, no randomness
+      const best = play(level, ranked[0].genome);
       return {
         generation,
         frames,
         scores,
-        avgScore: scores.reduce((a, b) => a + b, 0) / scores.length,
+        avgScore: scores.reduce((sum, score) => sum + score, 0) / scores.length,
         bestScore: ranked[0].fit,
         testRun: best.path,
         cleared: best.reachedFlag,

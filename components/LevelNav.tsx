@@ -9,7 +9,7 @@ import { LEVELS } from '@/levels';
 function useBestScores() {
   const [best, setBest] = useState<Record<number, number | null>>({});
   useEffect(() => {
-    const load = () => setBest(Object.fromEntries(LEVELS.map((l) => [l.id, getBest(l.id)])));
+    const load = () => setBest(Object.fromEntries(LEVELS.map((level) => [level.id, getBest(level.id)])));
     load();
     window.addEventListener(PROGRESS_EVENT, load);
     return () => window.removeEventListener(PROGRESS_EVENT, load);
@@ -21,21 +21,21 @@ export default function LevelNav() {
   const path = usePathname().replace(/\/$/, '');
   const best = useBestScores();
 
-  const tab = (active: boolean) =>
+  const tabClass = (active: boolean) =>
     `block rounded-t-md px-4 pb-2 pt-2 text-[15px] ${active ? 'bg-grass font-bold text-white' : 'text-paper/80 hover:bg-white/10 hover:text-paper'}`;
 
   return (
     <nav aria-label="Levels" className="flex flex-wrap gap-1">
-      {LEVELS.map((l) => {
-        const stars = starsFor(l, best[l.id] ?? null);
+      {LEVELS.map((level) => {
+        const stars = starsFor(level, best[level.id] ?? null);
         return (
-          <Link key={l.id} href={`/play/${l.id}`} className={tab(path.endsWith(`/play/${l.id}`))}>
-            Level {l.id}: {l.name}
+          <Link key={level.id} href={`/play/${level.id}`} className={tabClass(path.endsWith(`/play/${level.id}`))}>
+            Level {level.id}: {level.name}
             {stars > 0 && <span className="ml-2 text-star" aria-label={`${stars} of 3 stars`}>{'★'.repeat(stars)}</span>}
           </Link>
         );
       })}
-      <Link href="/learn" className={tab(path.endsWith('/learn'))}>Glossary</Link>
+      <Link href="/learn" className={tabClass(path.endsWith('/learn'))}>Glossary</Link>
     </nav>
   );
 }

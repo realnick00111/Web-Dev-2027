@@ -1,6 +1,6 @@
 import type { Level } from '@/lib/sim/types';
-import l1 from './level-1.json';
-import l2 from './level-2.json';
+import levelOne from './level-1.json';
+import levelTwo from './level-2.json';
 
-export const LEVELS: Level[] = [l1 as Level, l2 as Level];
-export const getLevel = (id: number) => LEVELS.find((l) => l.id === id);
+export const LEVELS: Level[] = [levelOne as Level, levelTwo as Level];
+export const getLevel = (id: number) => LEVELS.find((level) => level.id === id);

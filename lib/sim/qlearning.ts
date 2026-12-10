@@ -4,45 +4,45 @@ import { runReward, type RunStats } from './program';
 import { createRng, type Rng } from './rng';
 import { ACTIONS, type CharState, type GenerationResult, type Level, type QConfig, type Trainer } from './types';
 
-export const EPS_START = 1.0;
-export const EPS_MIN = 0.02;
+export const EXPLORE_START = 1.0;
+export const EXPLORE_MIN = 0.02;
 
-export const stateKey = (s: CharState) => `${s.x},${s.y},${s.jumpPhase}`;
+export const stateKey = (state: CharState) => `${state.x},${state.y},${state.jumpPhase}`;
 
-function argmax(q: number[], rng?: Rng): number {
+// Training breaks ties at random. The test run always takes the first best move, so it has no randomness.
+function bestAction(scores: number[], rng?: Rng): number {
   let best = -Infinity;
-  let picks: number[] = [];
-  q.forEach((v, i) => {
-    if (v > best) { best = v; picks = [i]; }
-    else if (v === best) picks.push(i);
+  let ties: number[] = [];
+  scores.forEach((score, action) => {
+    if (score > best) { best = score; ties = [action]; }
+    else if (score === best) ties.push(action);
   });
-  // Training breaks ties randomly; the test run takes the first best action so it has no randomness.
-  return rng ? picks[rng.int(picks.length)] : picks[0];
+  return rng ? ties[rng.int(ties.length)] : ties[0];
 }
 
 export function createQTrainer(level: Level, initial: QConfig): Trainer {
   let config = initial;
   let rng = createRng(level.seed);
-  let Q = new Map<string, number[]>();
+  let table = new Map<string, number[]>();
   let generation = 0;
 
-  const getQ = (k: string) => {
-    let q = Q.get(k);
-    if (!q) { q = [0, 0, 0, 0]; Q.set(k, q); }
-    return q;
+  const scoresFor = (key: string) => {
+    let scores = table.get(key);
+    if (!scores) { scores = [0, 0, 0, 0]; table.set(key, scores); }
+    return scores;
   };
 
-  const epsilon = () => Math.max(EPS_MIN, EPS_START * Math.pow(config.epsDecay, generation));
+  const exploreChance = () => Math.max(EXPLORE_MIN, EXPLORE_START * Math.pow(config.epsDecay, generation));
 
   function testRun(): { path: CharState[]; cleared: boolean } {
-    let s = startState(level);
-    const path = [s];
+    let state = startState(level);
+    const path = [state];
     let cleared = false;
-    for (let t = 0; t < level.maxSteps && !s.done; t++) {
-      const q = Q.get(stateKey(s)) ?? [0, 0, 0, 0];
-      const { next, events } = step(level, s, ACTIONS[argmax(q)]);
-      s = next;
-      path.push(s);
+    for (let tick = 0; tick < level.maxSteps && !state.done; tick++) {
+      const scores = table.get(stateKey(state)) ?? [0, 0, 0, 0];
+      const { next, events } = step(level, state, ACTIONS[bestAction(scores)]);
+      state = next;
+      path.push(state);
       if (events.includes('reachFlag')) cleared = true;
     }
     return { path, cleared };
@@ -50,34 +50,33 @@ export function createQTrainer(level: Level, initial: QConfig): Trainer {
 
   return {
     get generation() { return generation; },
-    updateConfig(c) { if (c.method === 'q') config = c; },
+    updateConfig(newConfig) { if (newConfig.method === 'q') config = newConfig; },
     reset() {
       rng = createRng(level.seed);
-      Q = new Map();
+      table = new Map();
       generation = 0;
     },
     qTableSnapshot() {
-      return Object.fromEntries([...Q].map(([k, v]) => [k, [...v]]));
+      return Object.fromEntries([...table].map(([key, scores]) => [key, [...scores]]));
     },
     runGeneration(): GenerationResult {
-      const eps = epsilon();
-      const n = level.population;
-      let states = Array.from({ length: n }, () => startState(level));
-      const scores = new Array(n).fill(0);
+      const explore = exploreChance();
+      const count = level.population;
+      let states = Array.from({ length: count }, () => startState(level));
+      const totals = new Array(count).fill(0);
       const frames: CharState[][] = [states];
       const stats: RunStats = { overBudget: false };
 
-      for (let t = 0; t < level.maxSteps && states.some((s) => !s.done); t++) {
-        states = states.map((s, i) => {
-          if (s.done) return s;
-          const q = getQ(stateKey(s));
-          const a = rng.next() < eps ? rng.int(ACTIONS.length) : argmax(q, rng);
-          const { next, events } = step(level, s, ACTIONS[a]);
-          const r = runReward(config.program, { level, before: s, after: next, action: ACTIONS[a], events, step: t + 1 }, stats);
-          scores[i] += r;
-          const future = next.done ? 0 : Math.max(...getQ(stateKey(next)));
-          // Q[s][a] += α * (reward + γ * max(Q[s']) - Q[s][a])   (one shared table, updated every tick)
-          q[a] += config.alpha * (r + config.gamma * future - q[a]);
+      for (let tick = 0; tick < level.maxSteps && states.some((state) => !state.done); tick++) {
+        states = states.map((state, character) => {
+          if (state.done) return state;
+          const scores = scoresFor(stateKey(state));
+          const action = rng.next() < explore ? rng.int(ACTIONS.length) : bestAction(scores, rng);
+          const { next, events } = step(level, state, ACTIONS[action]);
+          const reward = runReward(config.program, { level, before: state, after: next, action: ACTIONS[action], events, step: tick + 1 }, stats);
+          totals[character] += reward;
+          const future = next.done ? 0 : Math.max(...scoresFor(stateKey(next)));
+          scores[action] += config.alpha * (reward + config.gamma * future - scores[action]);
           return next;
         });
         frames.push(states);
@@ -88,9 +87,9 @@ export function createQTrainer(level: Level, initial: QConfig): Trainer {
       return {
         generation,
         frames,
-        scores,
-        avgScore: scores.reduce((a, b) => a + b, 0) / n,
-        bestScore: Math.max(...scores),
+        scores: totals,
+        avgScore: totals.reduce((sum, total) => sum + total, 0) / count,
+        bestScore: Math.max(...totals),
         testRun: test.path,
         cleared: test.cleared,
         overBudget: stats.overBudget,

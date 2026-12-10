@@ -1,9 +1,7 @@
 import type { SensorSet } from '@/lib/blocks/rewardBlocks';
 
 export interface LevelSetup {
-  /** Which sensor options the level's blocks offer. */
   sensors: SensorSet;
-  /** Blocks on the workspace when the level starts (Blockly JSON). */
   starting: object;
   sliders: ('alpha' | 'epsDecay' | 'mutationRate' | 'population')[];
 }
@@ -16,7 +14,7 @@ export interface Lesson {
   tips: string[];
 }
 
-// Starting program for both levels: "if character reached the flag: change reward by 100".
+// Both levels start with: if character reached the flag, change reward by 100.
 const FLAG_ONLY = {
   blocks: {
     languageVersion: 0,

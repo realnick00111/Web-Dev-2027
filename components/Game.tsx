@@ -23,10 +23,33 @@ const BlockEditor = dynamic(() => import('./BlockEditor'), {
 
 const FAST_FORWARD = 10;
 
+// Swaps width and height, then turns the stage a quarter turn so it fills a phone held upright.
+const SIDEWAYS: React.CSSProperties = {
+  position: 'fixed',
+  top: 0,
+  left: 0,
+  width: '100dvh',
+  height: '100dvw',
+  transform: 'rotate(90deg) translateY(-100%)',
+  transformOrigin: 'top left',
+};
+
+type LockableOrientation = ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
+
+// Only Android allows this, and only in real full screen. Elsewhere the CSS turn does the job.
+function lockLandscape() {
+  const orientation = screen.orientation as LockableOrientation | undefined;
+  orientation?.lock?.('landscape').catch(() => {});
+}
+
+function unlockOrientation() {
+  try { screen.orientation?.unlock(); } catch {}
+}
+
 export default function Game({ level }: { level: Level }) {
   const setup = SETUPS[level.id];
   const lesson = LESSONS[level.id];
-  const nextLevel = LEVELS.find((l) => l.id === level.id + 1);
+  const nextLevel = LEVELS.find((other) => other.id === level.id + 1);
 
   const [program, setProgram] = useState<RewardProgram>([]);
   const [sliders, setSliders] = useState<SliderValues>({
@@ -48,38 +71,79 @@ export default function Game({ level }: { level: Level }) {
   const [blocksResetKey, setBlocksResetKey] = useState(0);
   const [overBudget, setOverBudget] = useState(false);
   const [skipKey, setSkipKey] = useState(0);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [realFullscreen, setRealFullscreen] = useState(false);
+  const [fakeFullscreen, setFakeFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
+  const [onPhone, setOnPhone] = useState(false);
+  const [portrait, setPortrait] = useState(false);
   const stageRef = useRef<HTMLElement>(null);
   const pendingClear = useRef(false);
   const trainerRef = useRef<Trainer | null>(null);
 
   useEffect(() => {
     setBest(getBest(level.id));
-    if (firstVisit(level.id)) setShowLesson(true); // the lesson opens by itself only the first time
+    if (firstVisit(level.id)) setShowLesson(true);
   }, [level.id]);
 
-  // Full screen shows the level, the caption and the controls. Esc or the button leaves it.
+  const fullscreen = realFullscreen || fakeFullscreen;
+  // Like a phone video player: full screen on a phone held upright turns the level sideways.
+  const turnSideways = fullscreen && onPhone && portrait;
+
   useEffect(() => {
-    setCanFullscreen(Boolean(document.fullscreenEnabled && stageRef.current?.requestFullscreen));
-    const onChange = () => setFullscreen(document.fullscreenElement !== null && document.fullscreenElement === stageRef.current);
-    document.addEventListener('fullscreenchange', onChange);
+    const phoneQuery = window.matchMedia('(pointer: coarse)');
+    const portraitQuery = window.matchMedia('(orientation: portrait)');
+    const hasFullscreenApi = Boolean(document.fullscreenEnabled && stageRef.current?.requestFullscreen);
+    setOnPhone(phoneQuery.matches);
+    setCanFullscreen(hasFullscreenApi || phoneQuery.matches);
+    const onOrientation = () => setPortrait(portraitQuery.matches);
+    onOrientation();
+    portraitQuery.addEventListener('change', onOrientation);
+
+    const onFullscreenChange = () => {
+      const active = document.fullscreenElement !== null && document.fullscreenElement === stageRef.current;
+      setRealFullscreen(active);
+      if (!active) unlockOrientation();
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => {
-      document.removeEventListener('fullscreenchange', onChange);
+      portraitQuery.removeEventListener('change', onOrientation);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
       if (document.fullscreenElement && document.fullscreenElement === stageRef.current) void document.exitFullscreen();
     };
   }, []);
 
-  const toggleFullscreen = () => {
+  // Phones without the full-screen API (iPhone) get a fake one: the stage covers the whole page.
+  useEffect(() => {
+    if (!fakeFullscreen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setFakeFullscreen(false); };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [fakeFullscreen]);
+
+  const exitFullscreen = () => {
+    setFakeFullscreen(false);
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void stageRef.current?.requestFullscreen().catch(() => { /* the browser said no: stay as we are */ });
   };
 
-  // Keep the best score in step with the level tabs, and reset the blocks when all progress is cleared.
+  const toggleFullscreen = () => {
+    if (fullscreen) return exitFullscreen();
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (!document.fullscreenEnabled || !stage.requestFullscreen) return setFakeFullscreen(true);
+    stage.requestFullscreen()
+      .then(() => { if (onPhone) lockLandscape(); })
+      .catch(() => { if (onPhone) setFakeFullscreen(true); });
+  };
+
   useEffect(() => {
-    const onProgress = (e: Event) => {
+    const onProgress = (event: Event) => {
       setBest(getBest(level.id));
-      if ((e as CustomEvent<ProgressDetail>).detail?.cleared) setBlocksResetKey((k) => k + 1);
+      if ((event as CustomEvent<ProgressDetail>).detail?.cleared) setBlocksResetKey((key) => key + 1);
     };
     window.addEventListener(PROGRESS_EVENT, onProgress);
     return () => window.removeEventListener(PROGRESS_EVENT, onProgress);
@@ -90,19 +154,18 @@ export default function Game({ level }: { level: Level }) {
     [program, sliders],
   );
 
-  // Blocks and sliders can change between generations without losing what was learned.
   useEffect(() => { trainerRef.current?.updateConfig(config); }, [config]);
 
-  const trainer = () => (trainerRef.current ??= createTrainer(level, config));
+  const getTrainer = () => (trainerRef.current ??= createTrainer(level, config));
 
-  const record = (r: GenerationResult) => ({ generation: r.generation, avg: r.avgScore, best: r.bestScore });
+  const toChartPoint = (generation: GenerationResult) => ({ generation: generation.generation, avg: generation.avgScore, best: generation.bestScore });
 
-  const finish = (results: GenerationResult[]) => {
-    const t = trainer();
-    setHistory((h) => [...h, ...results.map(record)]);
-    setOverBudget(results.some((r) => r.overBudget));
-    if (t.qTableSnapshot) setQTable(t.qTableSnapshot());
-    const firstClear = clearedAt === null ? results.find((r) => r.cleared) : undefined;
+  const showResults = (results: GenerationResult[]) => {
+    const trainer = getTrainer();
+    setHistory((points) => [...points, ...results.map(toChartPoint)]);
+    setOverBudget(results.some((generation) => generation.overBudget));
+    if (trainer.qTableSnapshot) setQTable(trainer.qTableSnapshot());
+    const firstClear = clearedAt === null ? results.find((generation) => generation.cleared) : undefined;
     if (firstClear) {
       setClearedAt(firstClear.generation);
       setNewBest(saveClear(level.id, firstClear.generation));
@@ -115,19 +178,20 @@ export default function Game({ level }: { level: Level }) {
 
   const run = () => {
     if (busy) return;
-    finish([trainer().runGeneration()]);
+    showResults([getTrainer().runGeneration()]);
   };
 
   const fastForward = () => {
     if (busy) return;
-    const t = trainer();
-    const out: GenerationResult[] = [];
-    for (let i = 0; i < FAST_FORWARD; i++) {
-      const r = t.runGeneration();
-      out.push(r);
-      if (r.cleared && clearedAt === null) break; // stop on the first clear so the score is exact
+    const trainer = getTrainer();
+    const results: GenerationResult[] = [];
+    for (let count = 0; count < FAST_FORWARD; count++) {
+      const generation = trainer.runGeneration();
+      results.push(generation);
+      // Stop at the first clear so the score is exact.
+      if (generation.cleared && clearedAt === null) break;
     }
-    finish(out);
+    showResults(results);
   };
 
   const reset = () => {
@@ -147,18 +211,19 @@ export default function Game({ level }: { level: Level }) {
     setBusy(false);
     if (pendingClear.current) {
       pendingClear.current = false;
-      // The "cleared" popup lives outside the full-screen area, so leave full screen to show it.
+      // The popup is outside the full-screen area, so leave full screen first.
+      setFakeFullscreen(false);
       if (document.fullscreenElement) void document.exitFullscreen();
       setShowClear(true);
     }
   }, []);
 
-  const onSlider = (k: keyof SliderValues, v: number) => setSliders((s) => ({ ...s, [k]: v }));
+  const onSlider = (key: keyof SliderValues, value: number) => setSliders((current) => ({ ...current, [key]: value }));
 
   const stars = starsFor(level, clearedAt);
   const noRules = program.length === 0;
 
-  const plural = (n: number) => `${n} generation${n === 1 ? '' : 's'}`;
+  const plural = (count: number) => `${count} generation${count === 1 ? '' : 's'}`;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
@@ -176,12 +241,12 @@ export default function Game({ level }: { level: Level }) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section
-          ref={stageRef}
-          className={fullscreen ? 'flex h-screen w-screen flex-col gap-3 overflow-auto bg-paper px-6 py-5' : undefined}
-        >
-          {fullscreen && <h2 className="font-pixel text-2xl font-bold">{level.name}</h2>}
-          {/* In full screen the level grows as big as fits, keeping its shape. */}
+        <section ref={stageRef} className={fullscreen ? 'fixed inset-0 z-50 overflow-hidden bg-paper' : undefined}>
+          <div
+            className={fullscreen ? `flex h-full w-full flex-col overflow-auto bg-paper ${onPhone ? 'gap-2 px-4 py-3' : 'gap-3 px-6 py-5'}` : undefined}
+            style={turnSideways ? SIDEWAYS : undefined}
+          >
+          {fullscreen && !onPhone && <h2 className="font-pixel text-2xl font-bold">{level.name}</h2>}
           <div
             className={fullscreen ? 'flex min-h-0 flex-1 items-center justify-center' : undefined}
             style={fullscreen ? { containerType: 'size' } : undefined}
@@ -190,11 +255,11 @@ export default function Game({ level }: { level: Level }) {
               <GameCanvas level={level} result={result} tickMs={speed} skip={skipKey} onDone={onReplayDone} />
             </div>
           </div>
-          <p className={`${fullscreen ? '' : 'mt-2 '}text-sm text-muted`}>
+          <p className={`${fullscreen ? '' : 'mt-2 '}${fullscreen && onPhone ? 'hidden ' : ''}text-sm text-muted`}>
             Each colored square is one character from this generation (some of their moves are random while they explore). Red ones fell in a pit.
             The <span className="font-bold text-flagrun">orange dashed line</span> is the test run with no randomness. If it reaches the flag, you&apos;ve cleared the level.
           </p>
-          <div className="mt-4">
+          <div className={fullscreen && onPhone ? '' : 'mt-4'}>
             <Controls
               generation={trainerRef.current?.generation ?? 0}
               busy={busy}
@@ -202,15 +267,16 @@ export default function Game({ level }: { level: Level }) {
               onRun={run}
               onFast={fastForward}
               onReset={reset}
-              onSkip={() => setSkipKey((k) => k + 1)}
+              onSkip={() => setSkipKey((key) => key + 1)}
               onFullscreen={canFullscreen ? toggleFullscreen : undefined}
               fullscreen={fullscreen}
-              sliders={setup.sliders}
+              sliders={fullscreen && onPhone ? [] : setup.sliders}
               values={sliders}
               onSlider={onSlider}
               speed={speed}
               onSpeed={setSpeed}
             />
+          </div>
           </div>
         </section>
 
@@ -231,7 +297,7 @@ export default function Game({ level }: { level: Level }) {
           <h2 className="text-xl font-bold">Your reward program</h2>
           <p className="text-sm text-muted">Runs after every move. Reward starts at 0 and your blocks decide what the move earned.</p>
           <button
-            onClick={() => setBlocksResetKey((k) => k + 1)}
+            onClick={() => setBlocksResetKey((key) => key + 1)}
             className="ml-auto text-sm text-muted underline underline-offset-2 hover:text-ink"
           >
             Start over
@@ -289,10 +355,10 @@ interface ClearProps {
 }
 
 function ClearDialog({ generations, stars, newBest, par, nextLevelId, onRetry, onClose }: ClearProps) {
-  const ref = useDialog<HTMLDivElement>(onClose);
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="clear-title" className="w-full max-w-sm overflow-hidden rounded-lg bg-white text-center shadow-2xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="clear-title" className="w-full max-w-sm overflow-hidden rounded-lg bg-white text-center shadow-2xl">
         <div className="border-b-[6px] border-grass bg-sky px-6 pb-4 pt-6">
           <p className="text-5xl leading-none text-star" role="img" aria-label={`${stars} of 3 stars`}>
             {'★'.repeat(stars)}<span className="text-ink/15">{'★'.repeat(3 - stars)}</span>

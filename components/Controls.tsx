@@ -18,57 +18,56 @@ interface Props {
   onFast: () => void;
   onReset: () => void;
   onSkip: () => void;
-  /** Missing when the browser can't show the level in full screen. */
   onFullscreen?: () => void;
   fullscreen: boolean;
   sliders: SliderKey[];
   values: SliderValues;
-  onSlider: (k: SliderKey, v: number) => void;
+  onSlider: (key: SliderKey, value: number) => void;
   speed: number;
-  onSpeed: (v: number) => void;
+  onSpeed: (value: number) => void;
 }
 
-export default function Controls(p: Props) {
+export default function Controls(props: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={p.onRun} disabled={p.busy} className="btn-go">Run a generation</button>
-        <button onClick={p.onFast} disabled={p.busy} className="btn-dark">Fast-forward 10</button>
-        {p.busy && <button onClick={p.onSkip} className="btn-plain">Skip replay</button>}
-        <button onClick={p.onReset} className="btn-plain">Reset</button>
-        {p.onFullscreen && (
-          <button onClick={p.onFullscreen} className="btn-plain">{p.fullscreen ? 'Exit full screen' : 'Full screen'}</button>
+        <button onClick={props.onRun} disabled={props.busy} className="btn-go">Run a generation</button>
+        <button onClick={props.onFast} disabled={props.busy} className="btn-dark">Fast-forward 10</button>
+        {props.busy && <button onClick={props.onSkip} className="btn-plain">Skip replay</button>}
+        <button onClick={props.onReset} className="btn-plain">Reset</button>
+        {props.onFullscreen && (
+          <button onClick={props.onFullscreen} className="btn-plain">{props.fullscreen ? 'Exit full screen' : 'Full screen'}</button>
         )}
         <p className="ml-auto text-lg">
-          Generation <b className="tabular-nums" data-testid="gen-counter">{p.generation}</b>
-          {p.cleared && <span className="ml-3 rounded bg-grass px-2 py-0.5 text-sm font-bold text-white">Cleared</span>}
+          Generation <b className="tabular-nums" data-testid="gen-counter">{props.generation}</b>
+          {props.cleared && <span className="ml-3 rounded bg-grass px-2 py-0.5 text-sm font-bold text-white">Cleared</span>}
         </p>
       </div>
       <label className="flex items-center gap-3 text-sm text-muted">
         Replay speed
         <span className="text-xs">slow</span>
-        <input type="range" min={10} max={150} step={10} value={160 - p.speed} onChange={(e) => p.onSpeed(160 - Number(e.target.value))} />
+        <input type="range" min={10} max={150} step={10} value={160 - props.speed} onChange={(event) => props.onSpeed(160 - Number(event.target.value))} />
         <span className="text-xs">fast</span>
       </label>
-      {p.sliders.length > 0 && (
+      {props.sliders.length > 0 && (
         <div className="grid gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-2">
-          {p.sliders.map((k) => {
-            const s = SLIDERS[k];
+          {props.sliders.map((key) => {
+            const slider = SLIDERS[key];
             return (
-              <label key={k} className="block text-sm">
+              <label key={key} className="block text-sm">
                 <span className="flex justify-between font-bold">
-                  {s.label} <span className="tabular-nums">{p.values[k]}</span>
+                  {slider.label} <span className="tabular-nums">{props.values[key]}</span>
                 </span>
                 <input
                   type="range"
                   className="w-full"
-                  min={s.min}
-                  max={s.max}
-                  step={s.step}
-                  value={p.values[k]}
-                  onChange={(e) => p.onSlider(k, Number(e.target.value))}
+                  min={slider.min}
+                  max={slider.max}
+                  step={slider.step}
+                  value={props.values[key]}
+                  onChange={(event) => props.onSlider(key, Number(event.target.value))}
                 />
-                <span className="text-muted">{s.help}</span>
+                <span className="text-muted">{slider.help}</span>
               </label>
             );
           })}

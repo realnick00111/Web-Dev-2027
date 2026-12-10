@@ -10,10 +10,9 @@ import type { RewardProgram } from '@/lib/sim/program';
 import type { LevelSetup } from '@/content/lessons';
 
 Blockly.setLocale(En as unknown as { [key: string]: string });
-// No "do" label inside if / else if blocks (loops keep theirs). Blockly skips empty labels.
+// No "do" label on if blocks.
 Blockly.Msg['CONTROLS_IF_MSG_THEN'] = '';
 
-// Warm, flat workspace that matches the rest of the site.
 const theme = Blockly.Theme.defineTheme('jumpers', {
   name: 'jumpers',
   base: Blockly.Themes.Classic,
@@ -25,7 +24,7 @@ const theme = Blockly.Theme.defineTheme('jumpers', {
     flyoutOpacity: 0.97,
     scrollbarColour: '#cfc5b2',
   },
-  // A real font name: Blockly measures text on a canvas, which can't read CSS variables.
+  // Blockly measures text on a canvas, so this has to be a real font name, not a CSS variable.
   fontStyle: { family: 'system-ui, "Segoe UI", sans-serif', weight: '600', size: 12 },
 });
 
@@ -35,27 +34,25 @@ interface Props {
   levelId: number;
   setup: LevelSetup;
   onChange: (program: RewardProgram) => void;
-  /** Bumped by the parent to reset the workspace to the level's starting blocks. */
   resetKey: number;
 }
 
 export default function BlockEditor({ levelId, setup, onChange, resetKey }: Props) {
-  const divRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   useEffect(() => {
-    if (!divRef.current) return;
+    if (!containerRef.current) return;
 
-    // Each level has its own sensor options, so (re)define our blocks for this level.
-    for (const t of OUR_BLOCKS) delete (Blockly.Blocks as Record<string, unknown>)[t];
+    // Sensor options differ per level, so the blocks are defined again for each one.
+    for (const type of OUR_BLOCKS) delete (Blockly.Blocks as Record<string, unknown>)[type];
     Blockly.common.defineBlocksWithJsonArray(rewardBlockDefs(setup.sensors));
 
-    const ws = Blockly.inject(divRef.current, {
+    const workspace = Blockly.inject(containerRef.current, {
       toolbox: rewardToolbox(setup.sensors),
       theme,
-      // Icons and sounds are served from /public (copied from node_modules/blockly/media),
-      // not Blockly's demo host, which browsers block.
+      // Served from /public because browsers block Blockly's own media host.
       media: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/blockly-media/`,
       trashcan: true,
       scrollbars: true,
@@ -68,28 +65,28 @@ export default function BlockEditor({ levelId, setup, onChange, resetKey }: Prop
     const saved = resetKey === 0 ? loadBlocks(levelId) : null;
     if (resetKey !== 0) clearBlocks(levelId);
     try {
-      Blockly.serialization.workspaces.load((saved ?? setup.starting) as object, ws);
+      Blockly.serialization.workspaces.load((saved ?? setup.starting) as object, workspace);
     } catch {
-      Blockly.serialization.workspaces.load(setup.starting, ws);
+      Blockly.serialization.workspaces.load(setup.starting, workspace);
     }
 
-    const emit = () => onChangeRef.current(toProgram(ws.getTopBlocks(true) as unknown as BlockLike[]));
-    emit();
+    const sendProgram = () => onChangeRef.current(toProgram(workspace.getTopBlocks(true) as unknown as BlockLike[]));
+    sendProgram();
 
-    ws.addChangeListener((e: Blockly.Events.Abstract) => {
-      if (e.isUiEvent) return;
-      emit();
-      saveBlocks(levelId, Blockly.serialization.workspaces.save(ws));
+    workspace.addChangeListener((event: Blockly.Events.Abstract) => {
+      if (event.isUiEvent) return;
+      sendProgram();
+      saveBlocks(levelId, Blockly.serialization.workspaces.save(workspace));
     });
 
-    const ro = new ResizeObserver(() => Blockly.svgResize(ws));
-    ro.observe(divRef.current);
+    const resizeWatcher = new ResizeObserver(() => Blockly.svgResize(workspace));
+    resizeWatcher.observe(containerRef.current);
 
     return () => {
-      ro.disconnect();
-      ws.dispose();
+      resizeWatcher.disconnect();
+      workspace.dispose();
     };
   }, [levelId, setup, resetKey]);
 
-  return <div ref={divRef} className="h-full w-full" />;
+  return <div ref={containerRef} className="h-full w-full" />;
 }

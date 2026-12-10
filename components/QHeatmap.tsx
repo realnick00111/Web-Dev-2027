@@ -3,37 +3,36 @@
 import { parseLevel } from '@/lib/sim/level';
 import type { Level } from '@/lib/sim/types';
 
-const ARROWS = ['←', '→', '↑', '•']; // left, right, jump, wait
+const ARROWS = ['←', '→', '↑', '•'];
 
-/** Best action per tile (standing, not mid-jump), colored by how good the AI thinks that tile is. */
 export default function QHeatmap({ level, table }: { level: Level; table: Record<string, number[]> | null }) {
-  const g = parseLevel(level);
-  const values = table ? Object.values(table).map((q) => Math.max(...q)) : [];
-  const maxAbs = Math.max(1, ...values.map(Math.abs));
+  const grid = parseLevel(level);
+  const bestValues = table ? Object.values(table).map((scores) => Math.max(...scores)) : [];
+  const biggest = Math.max(1, ...bestValues.map(Math.abs));
 
   return (
     <div>
       <div
         className="grid gap-px overflow-hidden rounded-md border border-line bg-line"
-        style={{ gridTemplateColumns: `repeat(${g.width}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${grid.width}, minmax(0, 1fr))` }}
       >
         {level.rows.flatMap((row, y) =>
           [...row].map((_, x) => {
-            if (g.solid[y][x]) return <div key={`${x},${y}`} className="aspect-square bg-[#8a5a2b]" />;
-            const q = table?.[`${x},${y},0`];
-            if (!q) return <div key={`${x},${y}`} className="aspect-square bg-[#f4f9fd]" />;
-            const best = Math.max(...q);
-            const a = q.indexOf(best);
-            const k = Math.min(1, Math.abs(best) / maxAbs);
-            const bg = best >= 0 ? `rgba(93,156,43,${0.1 + 0.8 * k})` : `rgba(201,64,52,${0.1 + 0.8 * k})`;
+            if (grid.solid[y][x]) return <div key={`${x},${y}`} className="aspect-square bg-[#8a5a2b]" />;
+            const scores = table?.[`${x},${y},0`];
+            if (!scores) return <div key={`${x},${y}`} className="aspect-square bg-[#f4f9fd]" />;
+            const best = Math.max(...scores);
+            const bestMove = scores.indexOf(best);
+            const strength = Math.min(1, Math.abs(best) / biggest);
+            const background = best >= 0 ? `rgba(93,156,43,${0.1 + 0.8 * strength})` : `rgba(201,64,52,${0.1 + 0.8 * strength})`;
             return (
               <div
                 key={`${x},${y}`}
-                title={`tile (${x}, ${y})  ←${q[0].toFixed(1)}  →${q[1].toFixed(1)}  ↑${q[2].toFixed(1)}  •${q[3].toFixed(1)}`}
+                title={`tile (${x}, ${y})  ←${scores[0].toFixed(1)}  →${scores[1].toFixed(1)}  ↑${scores[2].toFixed(1)}  •${scores[3].toFixed(1)}`}
                 className="flex aspect-square items-center justify-center text-[10px] font-bold leading-none text-ink"
-                style={{ background: bg }}
+                style={{ background }}
               >
-                {q.every((v) => v === 0) ? '' : ARROWS[a]}
+                {scores.every((score) => score === 0) ? '' : ARROWS[bestMove]}
               </div>
             );
           }),

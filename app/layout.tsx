@@ -4,17 +4,14 @@ import Link from 'next/link';
 import LevelNav, { ClearProgress } from '@/components/LevelNav';
 import './globals.css';
 
-// Atkinson Hyperlegible was designed by the Braille Institute for readers with low vision.
-// Pixelify Sans is only for titles, to match the pixel look of the game.
-// Both are stored in app/fonts so the build never has to download them.
-const body = localFont({
+const bodyFont = localFont({
   src: [
     { path: './fonts/atkinson-hyperlegible-latin-400-normal.woff2', weight: '400' },
     { path: './fonts/atkinson-hyperlegible-latin-700-normal.woff2', weight: '700' },
   ],
   variable: '--font-body',
 });
-const pixel = localFont({
+const pixelFont = localFont({
   src: [
     { path: './fonts/pixelify-sans-latin-500-normal.woff2', weight: '500' },
     { path: './fonts/pixelify-sans-latin-700-normal.woff2', weight: '700' },
@@ -29,7 +26,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${pixel.variable}`}>
+    <html lang="en" className={`${bodyFont.variable} ${pixelFont.variable}`}>
       <body className="flex min-h-screen flex-col bg-paper font-sans text-ink antialiased">
         <header className="border-b-[6px] border-grass bg-soil text-paper">
           <div className="mx-auto flex max-w-7xl flex-wrap items-end gap-x-10 gap-y-1 px-4 pt-3">
